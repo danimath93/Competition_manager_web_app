@@ -5,3 +5,6 @@ export { default as Tabs } from './Tabs';
 export { default as ConfirmActionModal } from './ConfirmActionModal';
 export { default as HorizontalStepper } from './HorizontalStepper';
 export { default as EmblaCarousel } from './EmblaCarousel';
+export { default as FilterBar } from './FilterBar';
+export { default as useFilters } from './useFilters';
+export * from './filterUtils';

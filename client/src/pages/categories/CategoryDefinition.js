@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Container,
   Typography,
   Box,
   Paper,
-  Grid,
   Card,
   CardContent,
   Chip,
@@ -22,10 +21,6 @@ import {
   ListItem,
   ListItemText,
   Checkbox,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
   Collapse,
   Table,
   TableBody,
@@ -61,6 +56,8 @@ import PageHeader from '../../components/PageHeader';
 import { CompetitionTipology } from '../../constants/enums/CompetitionEnums';
 import Button from '../../components/common/Button';
 import ConfirmActionModal from '../../components/common/ConfirmActionModal';
+import FilterBar from '../../components/common/FilterBar';
+import useFilters from '../../components/common/useFilters';
 
 const CategoryDefinition = () => {
   const { t } = useLanguage();
@@ -82,16 +79,10 @@ const CategoryDefinition = () => {
   // Config data for filters
   const [allCategorie, setAllCategorie] = useState([]);
 
-  // Pagination and filters
-  const [page, setPage] = useState(1);
+  // Paginazione (pagina separata per categorie generate e salvate)
+  const [genPage, setGenPage] = useState(1);
+  const [savedPage, setSavedPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [filters, setFilters] = useState({
-    belt: '',
-    tipoCategoriaId: '',
-    nomeCategoria: '',
-    genere: '',
-    ageGroupKey: '',
-  });
 
   // Dialog states
   const [editDialog, setEditDialog] = useState({ open: false, categoria: null, originalNome: null });
@@ -514,62 +505,114 @@ const CategoryDefinition = () => {
     }));
   };
 
-  const handleFilterChange = (filterName, value) => {
-    setFilters((prev) => ({
-      ...prev,
-      [filterName]: value,
-    }));
-    setPage(1);
-  };
-
-  const handlePageChange = (event, value) => {
-    setPage(value);
-  };
-
   const handleRowsPerPageChange = (event, newValue) => {
     if (newValue !== null) {
       setRowsPerPage(newValue);
-      setPage(1);
+      setGenPage(1);
+      setSavedPage(1);
     }
   };
 
-  // Funzione per filtrare le categorie
-  const getFilteredCategories = (categoriesList) => {
-    return categoriesList.filter((categoria) => {
-      if (filters.nomeCategoria && !categoria.nome.toLowerCase().includes(filters.nomeCategoria.toLowerCase())) return false;
-      if (filters.belt && categoria.belt !== filters.belt) return false;
-      if (filters.tipoCategoriaId && categoria.tipoCategoriaId !== filters.tipoCategoriaId) return false;
-      if (filters.genere && categoria.genere !== filters.genere) return false;
-      if (filters.ageGroupKey && !categoria?.ageGroupKeys?.includes(filters.ageGroupKey)) return false;
+  // ---- Configurazione filtri ----
+  const GENDER_LABELS = { M: 'Maschile', F: 'Femminile', U: 'Misto' };
 
-      return true;
-    });
-  };
-
-  // Funzione per ottenere le categorie paginate
-  const getPaginatedCategories = (categoriesList) => {
-    const filtered = getFilteredCategories(categoriesList);
-    const startIndex = (page - 1) * rowsPerPage;
-    const endIndex = startIndex + rowsPerPage;
+  const buildCommonFilterOptions = (categoriesList, getClubs) => {
+    const presentTipi = new Set(categoriesList.map((c) => c.tipoCategoriaId).filter(Boolean));
+    const generi = [...new Set(categoriesList.map((c) => c.genere).filter(Boolean))];
+    const clubs = new Map();
+    categoriesList.forEach((c) =>
+      getClubs(c).forEach((club) => {
+        if (club?.id && !clubs.has(club.id)) clubs.set(club.id, club.abbreviazione || club.denominazione);
+      })
+    );
     return {
-      items: filtered.slice(startIndex, endIndex),
-      total: filtered.length,
-      totalPages: Math.ceil(filtered.length / rowsPerPage),
+      tipiCategoria: allCategorie.filter((cat) => presentTipi.has(cat.id)).map((cat) => ({ value: cat.id, label: cat.nome })),
+      generi: generi.map((g) => ({ value: g, label: GENDER_LABELS[g] || g })),
+      fasceEta: (competition?.ageGroupConfig?.groups || []).map((group) => ({
+        value: group.key,
+        label: `${group.label} (${group.maxAge === null ? `${group.minAge}+` : `${group.minAge}-${group.maxAge}`} anni)`,
+      })),
+      clubs: [...clubs.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
     };
   };
 
-  // Ottieni valori unici per i filtri dalle categorie
-  const getUniqueFilterValues = (categoriesList) => {
-    // Ottieni i valori presenti nelle categorie
-    const cinture = [...new Set(categoriesList.map((c) => c.belt).filter(Boolean))];
-    const presentCategorie = [...new Set(categoriesList.map((c) => c.tipoCategoriaId).filter(Boolean))];
-    const generi = [...new Set(categoriesList.map((c) => c.genere).filter(Boolean))];
+  // Categorie generate: atleti in categoria.atleti (con club diretto)
+  const getGenAthletes = (c) => c.atleti || [];
+  const getGenClubs = (c) => getGenAthletes(c).map((a) => a.club);
 
-    // Filtra i config per mostrare solo quelli effettivamente presenti
-    const categorie = allCategorie.filter((cat) => presentCategorie.includes(cat.id));
+  // Categorie salvate: atleti in categoria.iscrizioni[].atleta
+  const getSavedAthletes = (c) => (c.iscrizioni || []).map((i) => i.atleta).filter(Boolean);
+  const getSavedClubs = (c) => getSavedAthletes(c).map((a) => a.club);
 
-    return { cinture, categorie, generi };
+  const athletesText = (athletes) => athletes.map((a) => `${a.cognome} ${a.nome}`).join(' ');
+
+  const genFilterConfig = useMemo(() => {
+    const opts = buildCommonFilterOptions(generatedCategories, getGenClubs);
+    const cinture = [...new Set(generatedCategories.map((c) => c.belt).filter(Boolean))].map((b) => ({ value: b, label: b }));
+    return {
+      search: {
+        label: 'Ricerca categorie generate',
+        placeholder: 'Nome categoria o atleta...',
+        getText: (c) => `${c.nome} ${athletesText(getGenAthletes(c))}`,
+      },
+      filters: [
+        { key: 'tipoCategoriaId', label: 'Categoria', type: 'multiselect', options: opts.tipiCategoria },
+        { key: 'belt', label: 'Cintura', type: 'multiselect', options: cinture },
+        { key: 'genere', label: 'Genere', type: 'select', options: opts.generi },
+        { key: 'ageGroupKeys', label: "Fascia d'età", type: 'multiselect', options: opts.fasceEta },
+        { key: 'club', label: 'Club', type: 'select', options: opts.clubs, getValue: (c) => getGenClubs(c).map((club) => club?.id) },
+      ],
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generatedCategories, allCategorie, competition]);
+
+  const savedFilterConfig = useMemo(() => {
+    const opts = buildCommonFilterOptions(categories, getSavedClubs);
+    return {
+      search: {
+        label: 'Ricerca categorie salvate',
+        placeholder: 'Nome categoria o atleta...',
+        getText: (c) => `${c.nome} ${athletesText(getSavedAthletes(c))}`,
+      },
+      filters: [
+        { key: 'tipoCategoriaId', label: 'Categoria', type: 'multiselect', options: opts.tipiCategoria },
+        { key: 'genere', label: 'Genere', type: 'select', options: opts.generi },
+        { key: 'ageGroupKeys', label: "Fascia d'età", type: 'multiselect', options: opts.fasceEta },
+        { key: 'club', label: 'Club', type: 'select', options: opts.clubs, getValue: (c) => getSavedClubs(c).map((club) => club?.id) },
+      ],
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories, allCategorie, competition]);
+
+  const genFilters = useFilters(genFilterConfig, generatedCategories);
+  const savedFilters = useFilters(savedFilterConfig, categories);
+
+  const handleGenFiltersChange = (values) => {
+    genFilters.setValues(values);
+    setGenPage(1);
   };
+
+  const handleSavedFiltersChange = (values) => {
+    savedFilters.setValues(values);
+    setSavedPage(1);
+  };
+
+  // Paginazione di una lista già filtrata (la pagina viene limitata all'ultima disponibile)
+  const paginate = (list, page) => {
+    const totalPages = Math.max(1, Math.ceil(list.length / rowsPerPage));
+    const currentPage = Math.min(page, totalPages);
+    const startIndex = (currentPage - 1) * rowsPerPage;
+    return {
+      items: list.slice(startIndex, startIndex + rowsPerPage),
+      total: list.length,
+      totalPages,
+      currentPage,
+      startIndex,
+    };
+  };
+
+  const genPagination = paginate(genFilters.filteredItems, genPage);
+  const savedPagination = paginate(savedFilters.filteredItems, savedPage);
 
   const renderCategoriaCard = (categoria, index, isGeneratedCard) => {
     const cardKey = `${isGeneratedCard ? 'gen' : 'saved'}_${index}`;
@@ -972,68 +1015,13 @@ const CategoryDefinition = () => {
             </Alert>
 
             {/* Filtri per categorie generate */}
-            <Paper elevation={0} sx={{ py: 2 }}>
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6} md={3}>
-                  <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                    <InputLabel>Cintura</InputLabel>
-                    <Select value={filters.belt} onChange={(e) => handleFilterChange('belt', e.target.value)} label="Cintura">
-                      <MenuItem value="">Tutte</MenuItem>
-                      {getUniqueFilterValues(generatedCategories).cinture.map((belt) => (
-                        <MenuItem key={belt} value={belt}>
-                          {belt}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
-                <Grid item xs={12} sm={6} md={3}>
-                  <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                    <InputLabel>Categoria</InputLabel>
-                    <Select value={filters.tipoCategoriaId} onChange={(e) => handleFilterChange('tipoCategoriaId', e.target.value)} label="Categoria">
-                      <MenuItem value="">Tutte</MenuItem>
-                      {getUniqueFilterValues(generatedCategories).categorie.map((cat) => (
-                        <MenuItem key={cat.id} value={cat.id}>
-                          {cat.nome}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
-                <Grid item xs={12} sm={6} md={3}>
-                  <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                    <InputLabel>Genere</InputLabel>
-                    <Select value={filters.genere} onChange={(e) => handleFilterChange('genere', e.target.value)} label="Genere">
-                      <MenuItem value="">Tutti</MenuItem>
-                      {getUniqueFilterValues(generatedCategories).generi.map((gen, idx) => (
-                        <MenuItem key={idx} value={gen}>
-                          {gen}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
-                <Grid item xs={12} sm={6} md={3}>
-                  <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                    <InputLabel>Fascia d'età</InputLabel>
-                    <Select value={filters.ageGroupKey} onChange={(e) => handleFilterChange('ageGroupKey', e.target.value)} label="Fascia d'età">
-                      <MenuItem value="">Tutte</MenuItem>
-                      {(competition?.ageGroupConfig?.groups || []).map((group) => (
-                        <MenuItem key={group.key} value={group.key}>
-                          {group.label} ({group.maxAge === null ? `${group.minAge}+` : `${group.minAge}-${group.maxAge}`} anni)
-                        </MenuItem>
-                      ))}
-                    </Select>
-                  </FormControl>
-                </Grid>
-              </Grid>
-            </Paper>
+            <FilterBar config={genFilterConfig} values={genFilters.values} onChange={handleGenFiltersChange} sx={{ py: 2 }} />
 
             <Divider sx={{ mb: 2 }} />
 
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2, minHeight: 800 }}>
-              {getPaginatedCategories(generatedCategories).items.map((categoria, index) => (
-                <Box key={`gen_${(page - 1) * rowsPerPage + index}`}>{renderCategoriaCard(categoria, (page - 1) * rowsPerPage + index, true)}</Box>
+              {genPagination.items.map((categoria, index) => (
+                <Box key={`gen_${genPagination.startIndex + index}`}>{renderCategoriaCard(categoria, genPagination.startIndex + index, true)}</Box>
               ))}
             </Box>
 
@@ -1049,13 +1037,14 @@ const CategoryDefinition = () => {
                 </ToggleButtonGroup>
               </Box>
               <Typography variant="body2" color="text.secondary">
-                Totale: {getPaginatedCategories(generatedCategories).total} categorie
+                Totale: {genPagination.total} categorie
+                {genPagination.total !== generatedCategories.length && ` (su ${generatedCategories.length})`}
               </Typography>
-              {getPaginatedCategories(generatedCategories).totalPages > 1 && (
+              {genPagination.totalPages > 1 && (
                 <Pagination
-                  count={getPaginatedCategories(generatedCategories).totalPages}
-                  page={page}
-                  onChange={handlePageChange}
+                  count={genPagination.totalPages}
+                  page={genPagination.currentPage}
+                  onChange={(e, value) => setGenPage(value)}
                   color="primary"
                   showFirstButton
                   showLastButton
@@ -1097,73 +1086,13 @@ const CategoryDefinition = () => {
           </Box>
 
           {/* Filtri per categorie salvate */}
-          <Paper elevation={0} sx={{ py: 2 }}>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={6} md={4}>
-                <TextField
-                  name="name"
-                  label="Cerca nome categoria"
-                  placeholder="Inserisci categoria..."
-                  variant="outlined"
-                  size="small"
-                  fullWidth
-                  margin="none"
-                  value={filters.nomeCategoria}
-                  onChange={(e) => handleFilterChange('nomeCategoria', e.target.value)}
-                  sx={{
-                    '& .MuiInputBase-root': {
-                      height: '40px',
-                    },
-                  }}
-                />
-              </Grid>
-              <Grid item xs={12} sm={6} md={4}>
-                <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                  <InputLabel>Categoria</InputLabel>
-                  <Select value={filters.tipoCategoriaId} onChange={(e) => handleFilterChange('tipoCategoriaId', e.target.value)} label="Categoria">
-                    <MenuItem value="">Tutte</MenuItem>
-                    {getUniqueFilterValues(categories).categorie.map((cat) => (
-                      <MenuItem key={cat.id} value={cat.id}>
-                        {cat.nome}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={6} md={4}>
-                <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                  <InputLabel>Genere</InputLabel>
-                  <Select value={filters.genere} onChange={(e) => handleFilterChange('genere', e.target.value)} label="Genere">
-                    <MenuItem value="">Tutti</MenuItem>
-                    {getUniqueFilterValues(categories).generi.map((gen, idx) => (
-                      <MenuItem key={idx} value={gen}>
-                        {gen}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={12} sm={6} md={4}>
-                <FormControl fullWidth size="small" sx={{ minWidth: 200 }}>
-                  <InputLabel>Fascia d'età</InputLabel>
-                  <Select value={filters.ageGroupKey} onChange={(e) => handleFilterChange('ageGroupKey', e.target.value)} label="Fascia d'età">
-                    <MenuItem value="">Tutte</MenuItem>
-                    {(competition?.ageGroupConfig?.groups || []).map((group) => (
-                      <MenuItem key={group.key} value={group.key}>
-                        {group.label} ({group.maxAge === null ? `${group.minAge}+` : `${group.minAge}-${group.maxAge}`} anni)
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-              </Grid>
-            </Grid>
-          </Paper>
+          <FilterBar config={savedFilterConfig} values={savedFilters.values} onChange={handleSavedFiltersChange} sx={{ py: 2 }} />
 
           <Divider sx={{ mb: 2 }} />
 
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2, minHeight: 800 }}>
-            {getPaginatedCategories(categories).items.map((categoria, index) => (
-              <Box key={`saved_${(page - 1) * rowsPerPage + index}`}>{renderCategoriaCard(categoria, (page - 1) * rowsPerPage + index, false)}</Box>
+            {savedPagination.items.map((categoria, index) => (
+              <Box key={`saved_${savedPagination.startIndex + index}`}>{renderCategoriaCard(categoria, savedPagination.startIndex + index, false)}</Box>
             ))}
           </Box>
 
@@ -1179,13 +1108,14 @@ const CategoryDefinition = () => {
               </ToggleButtonGroup>
             </Box>
             <Typography variant="body2" color="text.secondary">
-              Totale: {getPaginatedCategories(categories).total} categorie
+              Totale: {savedPagination.total} categorie
+              {savedPagination.total !== categories.length && ` (su ${categories.length})`}
             </Typography>
-            {getPaginatedCategories(categories).totalPages > 1 && (
+            {savedPagination.totalPages > 1 && (
               <Pagination
-                count={getPaginatedCategories(categories).totalPages}
-                page={page}
-                onChange={handlePageChange}
+                count={savedPagination.totalPages}
+                page={savedPagination.currentPage}
+                onChange={(e, value) => setSavedPage(value)}
                 color="primary"
                 showFirstButton
                 showLastButton

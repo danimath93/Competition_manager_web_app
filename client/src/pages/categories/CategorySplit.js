@@ -14,12 +14,16 @@ import {
   IconButton,
   Divider,
   TextField,
+  Checkbox,
   FormControl,
   InputLabel,
   Select,
   MenuItem,
 } from '@mui/material';
-import { ArrowForward, ArrowBack, Close, Sort } from '@mui/icons-material';
+import { ArrowForward, ArrowBack, Close } from '@mui/icons-material';
+import FilterBar from '../../components/common/FilterBar';
+import { applyFilters, countActiveFilters, getEmptyFilterValues, getSearchKey } from '../../components/common/filterUtils';
+import { CompetitionTipology } from '../../constants/enums/CompetitionEnums';
 
 const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
   const [leftAthletes, setLeftAthletes] = useState([]);
@@ -30,10 +34,12 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
   const [nome1, setNome1] = useState('');
   const [nome2, setNome2] = useState('');
 
-  // Filtri per selezione multipla
-  const [bornYearFilter, setBornYearFilter] = useState('');
-  const [weightFilter, setWeightFilter] = useState('');
-  const [experienceFilter, setExperienceFilter] = useState('');
+  // Valori dei filtri: selezionano gli atleti corrispondenti in entrambe le colonne (senza nasconderli)
+  const [filterValues, setFilterValues] = useState({});
+
+  // Colonna specifica per tipologia: Peso per Combattimento, Dettagli per Quyen
+  const isFightCategory = categoria?.tipoCompetizioneId === CompetitionTipology.COMBATTIMENTO;
+  const isQuyenCategory = categoria?.tipoCompetizioneId === CompetitionTipology.QUYEN;
 
   // Effetto per inizializzare/resettare lo stato quando la categoria cambia o il dialog si apre
   useEffect(() => {
@@ -45,9 +51,7 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
       setNome1(`${categoria.nome}_A`);
       setNome2(`${categoria.nome}_B`);
       setSortCriteria('alphabetical');
-      setBornYearFilter('');
-      setWeightFilter('');
-      setExperienceFilter('');
+      setFilterValues({});
     }
   }, [open, categoria]);
 
@@ -58,31 +62,51 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
     return isNaN(date.getFullYear()) ? null : date.getFullYear();
   };
 
-  // Ottieni liste uniche per filtri
-  const uniqueBornYears = useMemo(() => {
-    const years = new Set();
-    [...leftAthletes, ...rightAthletes].forEach((atleta) => {
-      const bornYear = calculateBornYear(atleta.dataNascita);
-      if (bornYear) years.add(bornYear);
-    });
-    return Array.from(years).sort((a, b) => b - a); // Ordinamento decrescente
-  }, [leftAthletes, rightAthletes]);
+  // Configurazione filtri: opzioni calcolate sugli atleti di entrambe le colonne
+  const filterConfig = useMemo(() => {
+    const allAthletes = categoria?.atleti || [];
+    const uniqueOptions = (getValue, sortFn) =>
+      [...new Set(allAthletes.map(getValue).filter((v) => v !== null && v !== undefined && v !== ''))].sort(sortFn).map((v) => ({ value: v, label: String(v) }));
 
-  const uniqueWeights = useMemo(() => {
-    const weights = new Set();
-    [...leftAthletes, ...rightAthletes].forEach((atleta) => {
-      if (atleta.peso) weights.add(atleta.peso);
+    const clubs = new Map();
+    allAthletes.forEach((a) => {
+      if (a.club?.id && !clubs.has(a.club.id)) clubs.set(a.club.id, a.club.abbreviazione || a.club.denominazione);
     });
-    return Array.from(weights).sort((a, b) => a - b);
-  }, [leftAthletes, rightAthletes]);
 
-  const uniqueExperiences = useMemo(() => {
-    const experiences = new Set();
-    [...leftAthletes, ...rightAthletes].forEach((atleta) => {
-      if (atleta.esperienza) experiences.add(atleta.esperienza);
-    });
-    return Array.from(experiences);
-  }, [leftAthletes, rightAthletes]);
+    const filters = [
+      {
+        key: 'bornYear',
+        label: 'Anno nascita',
+        type: 'multiselect',
+        options: uniqueOptions((a) => calculateBornYear(a.dataNascita), (a, b) => b - a),
+        getValue: (a) => calculateBornYear(a.dataNascita),
+      },
+    ];
+    if (isFightCategory) {
+      filters.push({ key: 'peso', label: 'Peso (kg)', type: 'range' });
+    }
+    if (isQuyenCategory) {
+      filters.push({ key: 'dettagli', label: 'Dettagli', type: 'multiselect', options: uniqueOptions((a) => a.dettagli, (a, b) => a.localeCompare(b)) });
+    }
+    filters.push(
+      { key: 'esperienza', label: 'Esperienza', type: 'multiselect', options: uniqueOptions((a) => a.esperienza, (a, b) => a.localeCompare(b)) },
+      {
+        key: 'club',
+        label: 'Club',
+        type: 'multiselect',
+        field: 'club.id',
+        options: [...clubs.entries()].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)),
+      }
+    );
+
+    return {
+      search: { label: 'Ricerca atleta', placeholder: 'Nome, cognome o club...', fields: ['cognome', 'nome', 'club.denominazione', 'club.abbreviazione'] },
+      filters,
+    };
+  }, [categoria, isFightCategory, isQuyenCategory]);
+
+  // Valori completi (vuoti + quelli impostati) per evitare input non controllati
+  const effectiveFilterValues = useMemo(() => ({ ...getEmptyFilterValues(filterConfig), ...filterValues }), [filterConfig, filterValues]);
 
   // Ordina atleti in base al criterio selezionato
   const sortAthletes = (athletes) => {
@@ -97,13 +121,34 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
         return sorted.sort((a, b) => (a.peso || 0) - (b.peso || 0));
       case 'experience':
         return sorted.sort((a, b) => (a.esperienza || '').localeCompare(b.esperienza || ''));
+      case 'details':
+        return sorted.sort((a, b) => (a.dettagli || '').localeCompare(b.dettagli || ''));
       default:
         return sorted;
     }
   };
 
-  const sortedLeftAthletes = useMemo(() => sortAthletes(leftAthletes), [leftAthletes, sortCriteria]);
-  const sortedRightAthletes = useMemo(() => sortAthletes(rightAthletes), [rightAthletes, sortCriteria]);
+  const sortedLeftAthletes = useMemo(() => sortAthletes(leftAthletes), [leftAthletes, sortCriteria]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sortedRightAthletes = useMemo(() => sortAthletes(rightAthletes), [rightAthletes, sortCriteria]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Al cambio di ricerca/filtri seleziona gli atleti corrispondenti; senza filtri attivi azzera la selezione
+  const handleFilterChange = (values) => {
+    setFilterValues(values);
+    const hasSearch = Boolean(values[getSearchKey(filterConfig)]?.trim());
+    if (!hasSearch && countActiveFilters(filterConfig, values) === 0) {
+      setSelectedLeftAthletes([]);
+      setSelectedRightAthletes([]);
+      return;
+    }
+    setSelectedLeftAthletes(applyFilters(leftAthletes, values, filterConfig).map((a) => a.id));
+    setSelectedRightAthletes(applyFilters(rightAthletes, values, filterConfig).map((a) => a.id));
+  };
+
+  // Seleziona/deseleziona tutti gli atleti di una colonna
+  const toggleSelectAll = (athletes, selected, setSelected) => {
+    const allSelected = athletes.length > 0 && athletes.every((a) => selected.includes(a.id));
+    setSelected(allSelected ? [] : athletes.map((a) => a.id));
+  };
 
   // Sposta atleta da sinistra a destra
   const moveToRight = (atleta) => {
@@ -132,36 +177,6 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
     setRightAthletes((prev) => prev.filter((a) => !selectedRightAthletes.includes(a.id)));
     setLeftAthletes((prev) => [...prev, ...toMove]);
     setSelectedRightAthletes([]);
-  };
-
-  // Selezione multipla per caratteristica
-  const selectByBornYear = (year) => {
-    if (!year) {
-      setSelectedLeftAthletes([]);
-      return;
-    }
-    const yearNum = parseInt(year);
-    const toSelect = leftAthletes.filter((a) => calculateBornYear(a.dataNascita) === yearNum).map((a) => a.id);
-    setSelectedLeftAthletes(toSelect);
-  };
-
-  const selectByWeight = (weight) => {
-    if (!weight) {
-      setSelectedLeftAthletes([]);
-      return;
-    }
-    const weightNum = parseFloat(weight);
-    const toSelect = leftAthletes.filter((a) => a.peso === weightNum).map((a) => a.id);
-    setSelectedLeftAthletes(toSelect);
-  };
-
-  const selectByExperience = (experience) => {
-    if (!experience) {
-      setSelectedLeftAthletes([]);
-      return;
-    }
-    const toSelect = leftAthletes.filter((a) => a.esperienza === experience).map((a) => a.id);
-    setSelectedLeftAthletes(toSelect);
   };
 
   // Toggle selezione atleta
@@ -235,31 +250,16 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
           }}
           sx={{ py: 1, px: 2 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', width: '100%' }}>
-            {/* Checkbox visivo */}
-            <Box
-              sx={{
-                width: 20,
-                height: 20,
-                border: '2px solid',
-                borderColor: isSelected ? 'primary.main' : 'grey.400',
-                borderRadius: '4px',
-                bgcolor: isSelected ? 'primary.main' : 'transparent',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                mr: 2,
-                flexShrink: 0,
-              }}>
-              {isSelected && (
-                <Box
-                  sx={{
-                    width: 12,
-                    height: 12,
-                    bgcolor: 'white',
-                    borderRadius: '2px',
-                  }}
-                />
-              )}
+            {/* Checkbox (stesso componente e dimensione dell'header; il click è gestito dalla riga) */}
+            <Box sx={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', mr: 2 }}>
+              <Checkbox
+                size="small"
+                checked={isSelected}
+                tabIndex={-1}
+                disableRipple
+                inputProps={{ readOnly: true }}
+                sx={{ p: 0, pointerEvents: 'none' }}
+              />
             </Box>
 
             {/* Dati atleta in colonne */}
@@ -270,9 +270,16 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
               <Typography variant="body2" sx={{ flex: '0 0 80px', textAlign: 'center', color: 'text.secondary' }}>
                 {bornYear || '-'}
               </Typography>
-              <Typography variant="body2" sx={{ flex: '0 0 60px', textAlign: 'center', color: 'text.secondary' }}>
-                {atleta.peso || '-'}
-              </Typography>
+              {isFightCategory && (
+                <Typography variant="body2" sx={{ flex: '0 0 60px', textAlign: 'center', color: 'text.secondary' }}>
+                  {atleta.peso || '-'}
+                </Typography>
+              )}
+              {isQuyenCategory && (
+                <Typography variant="body2" sx={{ flex: '1 1 30%', color: 'text.secondary' }}>
+                  {atleta.dettagli || '-'}
+                </Typography>
+              )}
               <Typography variant="body2" sx={{ flex: '1 1 30%', color: 'text.secondary' }}>
                 {atleta.esperienza || '-'}
               </Typography>
@@ -305,93 +312,25 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
       </DialogTitle>
 
       <DialogContent>
-        {/* Controlli ordinamento e filtri */}
+        {/* Ricerca, filtri e ordinamento */}
         <Paper sx={{ p: 2, mb: 2 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            <Sort fontSize="small" sx={{ verticalAlign: 'middle', mr: 1 }} />
-            Ordinamento e Filtri
-          </Typography>
-
-          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', mt: 2 }}>
-            {/* Ordinamento */}
-            <FormControl size="small" sx={{ minWidth: 200 }}>
-              <InputLabel>Ordina per</InputLabel>
-              <Select value={sortCriteria} onChange={(e) => setSortCriteria(e.target.value)} label="Ordina per">
-                <MenuItem value="alphabetical">Alfabetico</MenuItem>
-                <MenuItem value="bornYear">Anno</MenuItem>
-                <MenuItem value="weight">Peso</MenuItem>
-                <MenuItem value="experience">Esperienza</MenuItem>
-              </Select>
-            </FormControl>
-
-            <Divider orientation="vertical" flexItem />
-
-            {/* Filtro Anno di Nascita */}
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>Filtra per anno nascita</InputLabel>
-              <Select
-                value={bornYearFilter}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setBornYearFilter(value);
-                  setWeightFilter('');
-                  setExperienceFilter('');
-                  selectByBornYear(value);
-                }}
-                label="Filtra per anno nascita">
-                <MenuItem value="">Nessuno</MenuItem>
-                {uniqueBornYears.map((year) => (
-                  <MenuItem key={year} value={year}>
-                    {year}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {/* Filtro Peso */}
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>Filtra per peso</InputLabel>
-              <Select
-                value={weightFilter}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setWeightFilter(value);
-                  setBornYearFilter('');
-                  setExperienceFilter('');
-                  selectByWeight(value);
-                }}
-                label="Filtra per peso">
-                <MenuItem value="">Nessuno</MenuItem>
-                {uniqueWeights.map((weight) => (
-                  <MenuItem key={weight} value={weight}>
-                    {weight} kg
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            {/* Filtro Esperienza */}
-            <FormControl size="small" sx={{ minWidth: 150 }}>
-              <InputLabel>Filtra per esperienza</InputLabel>
-              <Select
-                value={experienceFilter}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setExperienceFilter(value);
-                  setBornYearFilter('');
-                  setWeightFilter('');
-                  selectByExperience(value);
-                }}
-                label="Filtra per esperienza">
-                <MenuItem value="">Nessuno</MenuItem>
-                {uniqueExperiences.map((exp) => (
-                  <MenuItem key={exp} value={exp}>
-                    {exp}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Box>
+          <FilterBar
+            config={filterConfig}
+            values={effectiveFilterValues}
+            onChange={handleFilterChange}
+            actions={
+              <FormControl size="small" sx={{ minWidth: 200 }}>
+                <InputLabel>Ordina per</InputLabel>
+                <Select value={sortCriteria} onChange={(e) => setSortCriteria(e.target.value)} label="Ordina per">
+                  <MenuItem value="alphabetical">Alfabetico</MenuItem>
+                  <MenuItem value="bornYear">Anno</MenuItem>
+                  {isFightCategory && <MenuItem value="weight">Peso</MenuItem>}
+                  {isQuyenCategory && <MenuItem value="details">Dettagli</MenuItem>}
+                  <MenuItem value="experience">Esperienza</MenuItem>
+                </Select>
+              </FormControl>
+            }
+          />
         </Paper>
 
         {/* Nomi categorie */}
@@ -425,16 +364,33 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
                 borderBottom: '2px solid',
                 borderColor: 'divider',
               }}>
-              <Box sx={{ width: 20, flexShrink: 0 }} /> {/* Spazio per checkbox */}
+              {/* Seleziona tutti gli atleti della colonna */}
+              <Box sx={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Checkbox
+                  size="small"
+                  sx={{ p: 0 }}
+                  checked={sortedLeftAthletes.length > 0 && sortedLeftAthletes.every((a) => selectedLeftAthletes.includes(a.id))}
+                  indeterminate={selectedLeftAthletes.length > 0 && !sortedLeftAthletes.every((a) => selectedLeftAthletes.includes(a.id))}
+                  disabled={sortedLeftAthletes.length === 0}
+                  onChange={() => toggleSelectAll(sortedLeftAthletes, selectedLeftAthletes, setSelectedLeftAthletes)}
+                />
+              </Box>
               <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 40%' }}>
                 ATLETA
               </Typography>
               <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 80px', textAlign: 'center' }}>
                 ANNO
               </Typography>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 60px', textAlign: 'center' }}>
-                PESO
-              </Typography>
+              {isFightCategory && (
+                <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 60px', textAlign: 'center' }}>
+                  PESO
+                </Typography>
+              )}
+              {isQuyenCategory && (
+                <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
+                  DETTAGLI
+                </Typography>
+              )}
               <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
                 ESPERIENZA
               </Typography>
@@ -483,16 +439,33 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
                 borderBottom: '2px solid',
                 borderColor: 'divider',
               }}>
-              <Box sx={{ width: 20, flexShrink: 0 }} /> {/* Spazio per checkbox */}
+              {/* Seleziona tutti gli atleti della colonna */}
+              <Box sx={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Checkbox
+                  size="small"
+                  sx={{ p: 0 }}
+                  checked={sortedRightAthletes.length > 0 && sortedRightAthletes.every((a) => selectedRightAthletes.includes(a.id))}
+                  indeterminate={selectedRightAthletes.length > 0 && !sortedRightAthletes.every((a) => selectedRightAthletes.includes(a.id))}
+                  disabled={sortedRightAthletes.length === 0}
+                  onChange={() => toggleSelectAll(sortedRightAthletes, selectedRightAthletes, setSelectedRightAthletes)}
+                />
+              </Box>
               <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 40%' }}>
                 ATLETA
               </Typography>
               <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 80px', textAlign: 'center' }}>
                 ANNO NASC.
               </Typography>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 60px', textAlign: 'center' }}>
-                PESO
-              </Typography>
+              {isFightCategory && (
+                <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 60px', textAlign: 'center' }}>
+                  PESO
+                </Typography>
+              )}
+              {isQuyenCategory && (
+                <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
+                  DETTAGLI
+                </Typography>
+              )}
               <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
                 ESPERIENZA
               </Typography>
