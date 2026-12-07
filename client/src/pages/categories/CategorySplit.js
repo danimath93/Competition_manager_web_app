@@ -15,20 +15,20 @@ import {
   Divider,
   TextField,
   Checkbox,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
+  TableSortLabel,
 } from '@mui/material';
 import { ArrowForward, ArrowBack, Close } from '@mui/icons-material';
 import FilterBar from '../../components/common/FilterBar';
 import { applyFilters, countActiveFilters, getEmptyFilterValues, getSearchKey } from '../../components/common/filterUtils';
 import { CompetitionTipology } from '../../constants/enums/CompetitionEnums';
 
+const DEFAULT_SORT = { key: 'atleta', direction: 'asc' };
+
 const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
   const [leftAthletes, setLeftAthletes] = useState([]);
   const [rightAthletes, setRightAthletes] = useState([]);
-  const [sortCriteria, setSortCriteria] = useState('alphabetical');
+  const [sortLeft, setSortLeft] = useState(DEFAULT_SORT);
+  const [sortRight, setSortRight] = useState(DEFAULT_SORT);
   const [selectedLeftAthletes, setSelectedLeftAthletes] = useState([]);
   const [selectedRightAthletes, setSelectedRightAthletes] = useState([]);
   const [nome1, setNome1] = useState('');
@@ -50,7 +50,8 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
       setSelectedRightAthletes([]);
       setNome1(`${categoria.nome}_A`);
       setNome2(`${categoria.nome}_B`);
-      setSortCriteria('alphabetical');
+      setSortLeft(DEFAULT_SORT);
+      setSortRight(DEFAULT_SORT);
       setFilterValues({});
     }
   }, [open, categoria]);
@@ -66,7 +67,9 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
   const filterConfig = useMemo(() => {
     const allAthletes = categoria?.atleti || [];
     const uniqueOptions = (getValue, sortFn) =>
-      [...new Set(allAthletes.map(getValue).filter((v) => v !== null && v !== undefined && v !== ''))].sort(sortFn).map((v) => ({ value: v, label: String(v) }));
+      [...new Set(allAthletes.map(getValue).filter((v) => v !== null && v !== undefined && v !== ''))]
+        .sort(sortFn)
+        .map((v) => ({ value: v, label: String(v) }));
 
     const clubs = new Map();
     allAthletes.forEach((a) => {
@@ -78,18 +81,34 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
         key: 'bornYear',
         label: 'Anno nascita',
         type: 'multiselect',
-        options: uniqueOptions((a) => calculateBornYear(a.dataNascita), (a, b) => b - a),
+        options: uniqueOptions(
+          (a) => calculateBornYear(a.dataNascita),
+          (a, b) => b - a
+        ),
         getValue: (a) => calculateBornYear(a.dataNascita),
       },
     ];
-    if (isFightCategory) {
-      filters.push({ key: 'peso', label: 'Peso (kg)', type: 'range' });
-    }
     if (isQuyenCategory) {
-      filters.push({ key: 'dettagli', label: 'Dettagli', type: 'multiselect', options: uniqueOptions((a) => a.dettagli, (a, b) => a.localeCompare(b)) });
+      filters.push({
+        key: 'dettagli',
+        label: 'Dettagli',
+        type: 'multiselect',
+        options: uniqueOptions(
+          (a) => a.dettagli,
+          (a, b) => a.localeCompare(b)
+        ),
+      });
     }
     filters.push(
-      { key: 'esperienza', label: 'Esperienza', type: 'multiselect', options: uniqueOptions((a) => a.esperienza, (a, b) => a.localeCompare(b)) },
+      {
+        key: 'esperienza',
+        label: 'Esperienza',
+        type: 'multiselect',
+        options: uniqueOptions(
+          (a) => a.esperienza,
+          (a, b) => a.localeCompare(b)
+        ),
+      },
       {
         key: 'club',
         label: 'Club',
@@ -103,33 +122,54 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
       search: { label: 'Ricerca atleta', placeholder: 'Nome, cognome o club...', fields: ['cognome', 'nome', 'club.denominazione', 'club.abbreviazione'] },
       filters,
     };
-  }, [categoria, isFightCategory, isQuyenCategory]);
+  }, [categoria, isQuyenCategory]);
 
   // Valori completi (vuoti + quelli impostati) per evitare input non controllati
   const effectiveFilterValues = useMemo(() => ({ ...getEmptyFilterValues(filterConfig), ...filterValues }), [filterConfig, filterValues]);
 
-  // Ordina atleti in base al criterio selezionato
-  const sortAthletes = (athletes) => {
-    const sorted = [...athletes];
+  // Colonne delle tabelle (header ordinabili). Peso solo per Combattimento, Dettagli solo per Quyen
+  const columns = useMemo(
+    () =>
+      [
+        { key: 'atleta', label: 'ATLETA', sx: { flex: '1 1 40%' }, getValue: (a) => `${a.cognome || ''} ${a.nome || ''}`.trim() },
+        { key: 'anno', label: 'ANNO', align: 'center', sx: { flex: '0 0 80px' }, numeric: true, getValue: (a) => calculateBornYear(a.dataNascita) },
+        isFightCategory && {
+          key: 'peso',
+          label: 'PESO',
+          align: 'center',
+          sx: { flex: '0 0 70px' },
+          numeric: true,
+          getValue: (a) => (a.peso != null && a.peso !== '' ? Number(a.peso) : null),
+        },
+        isQuyenCategory && { key: 'dettagli', label: 'DETTAGLI', sx: { flex: '1 1 30%' }, getValue: (a) => a.dettagli },
+        { key: 'esperienza', label: 'ESPERIENZA', sx: { flex: '1 1 30%' }, getValue: (a) => a.esperienza },
+        { key: 'club', label: 'CLUB', sx: { flex: '1 1 30%' }, getValue: (a) => a.club?.abbreviazione || a.club?.denominazione },
+      ].filter(Boolean),
+    [isFightCategory, isQuyenCategory]
+  );
 
-    switch (sortCriteria) {
-      case 'alphabetical':
-        return sorted.sort((a, b) => `${a.cognome} ${a.nome}`.localeCompare(`${b.cognome} ${b.nome}`));
-      case 'bornYear':
-        return sorted.sort((a, b) => calculateBornYear(b.dataNascita) - calculateBornYear(a.dataNascita)); // Decrescente (più recenti prima)
-      case 'weight':
-        return sorted.sort((a, b) => (a.peso || 0) - (b.peso || 0));
-      case 'experience':
-        return sorted.sort((a, b) => (a.esperienza || '').localeCompare(b.esperienza || ''));
-      case 'details':
-        return sorted.sort((a, b) => (a.dettagli || '').localeCompare(b.dettagli || ''));
-      default:
-        return sorted;
-    }
+  // Ordina gli atleti per colonna; i valori mancanti finiscono sempre in fondo
+  const sortAthletes = (athletes, sort) => {
+    const column = columns.find((c) => c.key === sort.key) || columns[0];
+    const dir = sort.direction === 'desc' ? -1 : 1;
+    return [...athletes].sort((a, b) => {
+      const va = column.getValue(a);
+      const vb = column.getValue(b);
+      const emptyA = va === null || va === undefined || va === '' || (column.numeric && isNaN(va));
+      const emptyB = vb === null || vb === undefined || vb === '' || (column.numeric && isNaN(vb));
+      if (emptyA || emptyB) return emptyA === emptyB ? 0 : emptyA ? 1 : -1;
+      const cmp = column.numeric ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true, sensitivity: 'base' });
+      return cmp * dir;
+    });
   };
 
-  const sortedLeftAthletes = useMemo(() => sortAthletes(leftAthletes), [leftAthletes, sortCriteria]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sortedRightAthletes = useMemo(() => sortAthletes(rightAthletes), [rightAthletes, sortCriteria]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sortedLeftAthletes = useMemo(() => sortAthletes(leftAthletes, sortLeft), [leftAthletes, sortLeft, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sortedRightAthletes = useMemo(() => sortAthletes(rightAthletes, sortRight), [rightAthletes, sortRight, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Click sull'header: stessa colonna inverte la direzione, nuova colonna parte da ascendente
+  const handleSort = (setSort, key) => {
+    setSort((prev) => (prev.key === key ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' } : { key, direction: 'asc' }));
+  };
 
   // Al cambio di ricerca/filtri seleziona gli atleti corrispondenti; senza filtri attivi azzera la selezione
   const handleFilterChange = (values) => {
@@ -271,7 +311,7 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
                 {bornYear || '-'}
               </Typography>
               {isFightCategory && (
-                <Typography variant="body2" sx={{ flex: '0 0 60px', textAlign: 'center', color: 'text.secondary' }}>
+                <Typography variant="body2" sx={{ flex: '0 0 70px', textAlign: 'center', color: 'text.secondary' }}>
                   {atleta.peso || '-'}
                 </Typography>
               )}
@@ -290,6 +330,54 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
           </Box>
         </ListItemButton>
       </ListItem>
+    );
+  };
+
+  // Header della tabella: checkbox "seleziona tutti" + colonne ordinabili
+  const renderHeader = (side) => {
+    const isLeft = side === 'left';
+    const athletes = isLeft ? sortedLeftAthletes : sortedRightAthletes;
+    const selected = isLeft ? selectedLeftAthletes : selectedRightAthletes;
+    const setSelected = isLeft ? setSelectedLeftAthletes : setSelectedRightAthletes;
+    const sort = isLeft ? sortLeft : sortRight;
+    const setSort = isLeft ? setSortLeft : setSortRight;
+    const allSelected = athletes.length > 0 && athletes.every((a) => selected.includes(a.id));
+
+    return (
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2,
+          px: 2,
+          py: 1,
+          bgcolor: 'grey.100',
+          borderBottom: '2px solid',
+          borderColor: 'divider',
+        }}>
+        {/* Seleziona tutti gli atleti della colonna */}
+        <Box sx={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Checkbox
+            size="small"
+            sx={{ p: 0 }}
+            checked={allSelected}
+            indeterminate={selected.length > 0 && !allSelected}
+            disabled={athletes.length === 0}
+            onChange={() => toggleSelectAll(athletes, selected, setSelected)}
+          />
+        </Box>
+        {columns.map((c) => (
+          <Box key={c.key} sx={{ ...c.sx, display: 'flex', justifyContent: c.align === 'center' ? 'center' : 'flex-start', minWidth: 0 }}>
+            <TableSortLabel
+              active={sort.key === c.key}
+              direction={sort.key === c.key ? sort.direction : 'asc'}
+              onClick={() => handleSort(setSort, c.key)}
+              sx={{ typography: 'caption', fontWeight: 600 }}>
+              {c.label}
+            </TableSortLabel>
+          </Box>
+        ))}
+      </Box>
     );
   };
 
@@ -312,25 +400,9 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
       </DialogTitle>
 
       <DialogContent>
-        {/* Ricerca, filtri e ordinamento */}
+        {/* Ricerca e filtri */}
         <Paper sx={{ p: 2, mb: 2 }}>
-          <FilterBar
-            config={filterConfig}
-            values={effectiveFilterValues}
-            onChange={handleFilterChange}
-            actions={
-              <FormControl size="small" sx={{ minWidth: 200 }}>
-                <InputLabel>Ordina per</InputLabel>
-                <Select value={sortCriteria} onChange={(e) => setSortCriteria(e.target.value)} label="Ordina per">
-                  <MenuItem value="alphabetical">Alfabetico</MenuItem>
-                  <MenuItem value="bornYear">Anno</MenuItem>
-                  {isFightCategory && <MenuItem value="weight">Peso</MenuItem>}
-                  {isQuyenCategory && <MenuItem value="details">Dettagli</MenuItem>}
-                  <MenuItem value="experience">Esperienza</MenuItem>
-                </Select>
-              </FormControl>
-            }
-          />
+          <FilterBar config={filterConfig} values={effectiveFilterValues} onChange={handleFilterChange} mode="inline" />
         </Paper>
 
         {/* Nomi categorie */}
@@ -353,51 +425,7 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
               </Typography>
             </Box>
 
-            {/* Header colonne */}
-            <Box
-              sx={{
-                display: 'flex',
-                gap: 2,
-                px: 2,
-                py: 1,
-                bgcolor: 'grey.100',
-                borderBottom: '2px solid',
-                borderColor: 'divider',
-              }}>
-              {/* Seleziona tutti gli atleti della colonna */}
-              <Box sx={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Checkbox
-                  size="small"
-                  sx={{ p: 0 }}
-                  checked={sortedLeftAthletes.length > 0 && sortedLeftAthletes.every((a) => selectedLeftAthletes.includes(a.id))}
-                  indeterminate={selectedLeftAthletes.length > 0 && !sortedLeftAthletes.every((a) => selectedLeftAthletes.includes(a.id))}
-                  disabled={sortedLeftAthletes.length === 0}
-                  onChange={() => toggleSelectAll(sortedLeftAthletes, selectedLeftAthletes, setSelectedLeftAthletes)}
-                />
-              </Box>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 40%' }}>
-                ATLETA
-              </Typography>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 80px', textAlign: 'center' }}>
-                ANNO
-              </Typography>
-              {isFightCategory && (
-                <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 60px', textAlign: 'center' }}>
-                  PESO
-                </Typography>
-              )}
-              {isQuyenCategory && (
-                <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
-                  DETTAGLI
-                </Typography>
-              )}
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
-                ESPERIENZA
-              </Typography>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
-                CLUB
-              </Typography>
-            </Box>
+            {renderHeader('left')}
 
             <List sx={{ flex: 1, overflow: 'auto', p: 0 }}>{sortedLeftAthletes.map((atleta) => renderAthleteItem(atleta, 'left'))}</List>
           </Paper>
@@ -428,51 +456,7 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
               </Typography>
             </Box>
 
-            {/* Header colonne */}
-            <Box
-              sx={{
-                display: 'flex',
-                gap: 2,
-                px: 2,
-                py: 1,
-                bgcolor: 'grey.100',
-                borderBottom: '2px solid',
-                borderColor: 'divider',
-              }}>
-              {/* Seleziona tutti gli atleti della colonna */}
-              <Box sx={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Checkbox
-                  size="small"
-                  sx={{ p: 0 }}
-                  checked={sortedRightAthletes.length > 0 && sortedRightAthletes.every((a) => selectedRightAthletes.includes(a.id))}
-                  indeterminate={selectedRightAthletes.length > 0 && !sortedRightAthletes.every((a) => selectedRightAthletes.includes(a.id))}
-                  disabled={sortedRightAthletes.length === 0}
-                  onChange={() => toggleSelectAll(sortedRightAthletes, selectedRightAthletes, setSelectedRightAthletes)}
-                />
-              </Box>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 40%' }}>
-                ATLETA
-              </Typography>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 80px', textAlign: 'center' }}>
-                ANNO NASC.
-              </Typography>
-              {isFightCategory && (
-                <Typography variant="caption" fontWeight={600} sx={{ flex: '0 0 60px', textAlign: 'center' }}>
-                  PESO
-                </Typography>
-              )}
-              {isQuyenCategory && (
-                <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
-                  DETTAGLI
-                </Typography>
-              )}
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
-                ESPERIENZA
-              </Typography>
-              <Typography variant="caption" fontWeight={600} sx={{ flex: '1 1 30%' }}>
-                CLUB
-              </Typography>
-            </Box>
+            {renderHeader('right')}
 
             <List sx={{ flex: 1, overflow: 'auto', p: 0 }}>{sortedRightAthletes.map((atleta) => renderAthleteItem(atleta, 'right'))}</List>
           </Paper>

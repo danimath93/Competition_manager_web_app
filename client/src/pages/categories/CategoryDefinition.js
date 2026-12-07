@@ -1015,7 +1015,7 @@ const CategoryDefinition = () => {
             </Alert>
 
             {/* Filtri per categorie generate */}
-            <FilterBar config={genFilterConfig} values={genFilters.values} onChange={handleGenFiltersChange} sx={{ py: 2 }} />
+            <FilterBar config={genFilterConfig} values={genFilters.values} onChange={handleGenFiltersChange} mode="inline" sx={{ py: 2 }} />
 
             <Divider sx={{ mb: 2 }} />
 
@@ -1086,7 +1086,7 @@ const CategoryDefinition = () => {
           </Box>
 
           {/* Filtri per categorie salvate */}
-          <FilterBar config={savedFilterConfig} values={savedFilters.values} onChange={handleSavedFiltersChange} sx={{ py: 2 }} />
+          <FilterBar config={savedFilterConfig} values={savedFilters.values} onChange={handleSavedFiltersChange} mode="inline" sx={{ py: 2 }} />
 
           <Divider sx={{ mb: 2 }} />
 
