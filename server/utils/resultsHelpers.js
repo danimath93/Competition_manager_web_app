@@ -1,5 +1,8 @@
 // server/helpers/resultsHelpers.js
-const { Atleta, Club } = require('../models');
+const { Atleta, Club, Categoria } = require('../models');
+
+// Le categorie DEMO non assegnano medaglie né punti
+const DEMO_CATEGORY_TYPE_ID = 16;
 const { computeConfigAge } = require('../helpers/ageGroups');
 const { loadRegistrationBlackBelts, getAthleteCompetitionProfile } = require('../helpers/athleteCompetitionProfile');
 
@@ -26,7 +29,19 @@ function convertPosToMedal(pos) {
 async function buildGlobalAthleteList(svolgimenti) {
   const medalMap = {}; // { atletaId: { oro: n, argento: n, bronzo: n } }
 
+  // Escludo le categorie DEMO dal conteggio
+  const categoriaIds = [...new Set(svolgimenti.map((s) => s.categoriaId).filter(Boolean))];
+  const demoCategorie = categoriaIds.length
+    ? await Categoria.findAll({
+        attributes: ['id'],
+        where: { id: categoriaIds, tipoCategoriaId: DEMO_CATEGORY_TYPE_ID },
+        raw: true,
+      })
+    : [];
+  const demoIds = new Set(demoCategorie.map((c) => c.id));
+
   for (const s of svolgimenti) {
+    if (demoIds.has(s.categoriaId)) continue;
     if (!Array.isArray(s.classifica)) continue;
 
     for (const entry of s.classifica) {
@@ -234,4 +249,5 @@ module.exports = {
   findBestAthletesByGender,
   assignAgeGroupAndTipo,
   bestAthletesByTipoFascia,
+  DEMO_CATEGORY_TYPE_ID,
 };

@@ -20,7 +20,7 @@ import {
   Chip,
 } from '@mui/material';
 import { EmojiEvents as TrophyIcon, Close as CloseIcon, Print as PrintIcon, GetApp as ExportIcon } from '@mui/icons-material';
-import { CompetitionTipology } from '../constants/enums/CompetitionEnums';
+import { CompetitionTipology, CategoryTypeId } from '../constants/enums/CompetitionEnums';
 
 const { getCategoriesByCompetizione, printCategories, exportCategories } = await import('../api/categories');
 
@@ -38,7 +38,15 @@ const CategorySummaryModal = ({ open, onClose, competitionId }) => {
       bronze: 0,
       total: 0,
     },
+    demoMedals: {
+      gold: 0,
+      silver: 0,
+      bronze: 0,
+      total: 0,
+    },
   });
+
+  const isDemoCategory = (category) => category.tipoCategoria?.id === CategoryTypeId.DEMO;
 
   useEffect(() => {
     if (open && competitionId) {
@@ -53,52 +61,29 @@ const CategorySummaryModal = ({ open, onClose, competitionId }) => {
 
       const categoriesData = await getCategoriesByCompetizione(competitionId);
 
-      // Calculate summary
+      // Calculate summary: medaglie standard e medaglie demo conteggiate separatamente
       const totalCategories = categoriesData.length;
       let totalAthletes = 0;
-      let goldMedals = 0;
-      let silverMedals = 0;
-      let bronzeMedals = 0;
+      const standard = { gold: 0, silver: 0, bronze: 0 };
+      const demo = { gold: 0, silver: 0, bronze: 0 };
 
       categoriesData.forEach((category) => {
         const athleteCount = category.maxPartecipanti || 0;
         totalAthletes += athleteCount;
 
-        if (category.tipoCategoria?.tipoCompetizione?.id !== CompetitionTipology.COMPLEMENTARI) {
-          // Medal calculation based on number of athletes, only for non dimonstrative categories
-          if (athleteCount > 3) {
-            goldMedals += 1;
-            silverMedals += 1;
-            if (category.tipoCategoria?.tipoCompetizione?.id === CompetitionTipology.COMBATTIMENTO) {
-              bronzeMedals += 2;
-            } else {
-              bronzeMedals += 1;
-            }
-          } else if (athleteCount === 3) {
-            goldMedals += 1;
-            silverMedals += 1;
-            bronzeMedals += 1;
-          } else if (athleteCount === 2) {
-            // No bronze medals
-            goldMedals += 1;
-            silverMedals += 1;
-          } else if (athleteCount === 1) {
-            // No silver or bronze medals
-            goldMedals += 1;
-          }
-        }
+        const medals = getMedalInfo(athleteCount, category.tipoCategoria?.tipoCompetizione?.id);
+        const target = isDemoCategory(category) ? demo : standard;
+        target.gold += medals.gold;
+        target.silver += medals.silver;
+        target.bronze += medals.bronze;
       });
 
       setCategories(categoriesData);
       setSummary({
         totalCategories,
         totalAthletes,
-        medals: {
-          gold: goldMedals,
-          silver: silverMedals,
-          bronze: bronzeMedals,
-          total: goldMedals + silverMedals + bronzeMedals,
-        },
+        medals: { ...standard, total: standard.gold + standard.silver + standard.bronze },
+        demoMedals: { ...demo, total: demo.gold + demo.silver + demo.bronze },
       });
     } catch (err) {
       console.error('Errore nel caricamento del riepilogo categorie:', err);
@@ -194,16 +179,26 @@ const CategorySummaryModal = ({ open, onClose, competitionId }) => {
                 </Typography>
               </Paper>
 
-              <Paper sx={{ p: 2, flex: 2, minWidth: 250 }}>
-                <Typography variant="subtitle2" color="textSecondary" gutterBottom>
-                  Medaglie Necessarie
-                </Typography>
-                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                  <Chip label={`🥇 ${summary.medals.gold}`} sx={{ bgcolor: '#FFD700', fontWeight: 'bold' }} />
-                  <Chip label={`🥈 ${summary.medals.silver}`} sx={{ bgcolor: '#C0C0C0', fontWeight: 'bold' }} />
-                  <Chip label={`🥉 ${summary.medals.bronze}`} sx={{ bgcolor: '#CD7F32', color: 'white', fontWeight: 'bold' }} />
-                  <Divider orientation="vertical" flexItem />
-                  <Typography variant="h6">Tot: {summary.medals.total}</Typography>
+              <Paper sx={{ p: 2, flex: 3, minWidth: 300 }}>
+                <Box sx={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
+                  {[
+                    { label: 'Medaglie Necessarie', medals: summary.medals },
+                    ...(categories.some(isDemoCategory) ? [{ label: 'Medaglie Demo', medals: summary.demoMedals }] : []),
+                  ].map(({ label, medals }, idx) => (
+                    <React.Fragment key={label}>
+                      {idx > 0 && <Divider orientation="vertical" flexItem />}
+                      <Box sx={{ flex: 1, minWidth: 220 }}>
+                        <Typography variant="subtitle2" color="textSecondary" gutterBottom>
+                          {label}: <strong>{medals.total}</strong>
+                        </Typography>
+                        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <Chip label={`🥇 ${medals.gold}`} sx={{ bgcolor: '#FFD700', fontWeight: 'bold' }} />
+                          <Chip label={`🥈 ${medals.silver}`} sx={{ bgcolor: '#C0C0C0', fontWeight: 'bold' }} />
+                          <Chip label={`🥉 ${medals.bronze}`} sx={{ bgcolor: '#CD7F32', color: 'white', fontWeight: 'bold' }} />
+                        </Box>
+                      </Box>
+                    </React.Fragment>
+                  ))}
                 </Box>
               </Paper>
             </Box>
@@ -257,7 +252,10 @@ const CategorySummaryModal = ({ open, onClose, competitionId }) => {
                             <Chip label={athleteCount} size="small" color={athleteCount === 0 ? 'error' : 'primary'} />
                           </TableCell>
                           <TableCell>
-                            <Typography variant="body2">{category.tipoCategoria?.tipoCompetizione?.nome || 'N/D'}</Typography>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                              {isDemoCategory(category) && <Chip label="Demo" size="small" variant="outlined" />}
+                              <Typography variant="body2">{category.tipoCategoria?.tipoCompetizione?.nome || 'N/D'}</Typography>
+                            </Box>
                           </TableCell>
                           <TableCell align="center">
                             <Typography variant="body2">

@@ -257,7 +257,7 @@ const CategorySplit = ({ open, onClose, categoria, onSplit }) => {
                 checked={isSelected}
                 tabIndex={-1}
                 disableRipple
-                inputProps={{ readOnly: true }}
+                slotProps={{ input: { readOnly: true } }}
                 sx={{ p: 0, pointerEvents: 'none' }}
               />
             </Box>

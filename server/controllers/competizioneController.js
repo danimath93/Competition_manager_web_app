@@ -18,6 +18,7 @@ const ExcelJS = require('exceljs');
 
 const FIGHTING_COMPETITION_TYPE_ID = 3; // ID del tipo di competizione per combattimento
 const COMPLEMENTARY_ACTIVITIES_TYPE_ID = 4; // ID del tipo di competizione per attività complementari
+const { DEMO_CATEGORY_TYPE_ID } = require('../utils/resultsHelpers'); // tipo categoria DEMO (nessuna medaglia)
 
 // Ottieni tutte le competizioni
 const getAllCompetizioni = async (req, res) => {
@@ -908,6 +909,12 @@ const exportCategories = async (req, res) => {
           countArgento = 0;
           countBronzo = 0;
         }
+      }
+      // Per le categorie DEMO, nessuna medaglia
+      if (categoria.tipoCategoria?.id === DEMO_CATEGORY_TYPE_ID) {
+        countOro = 0;
+        countArgento = 0;
+        countBronzo = 0;
       }
 
       worksheet.addRow({

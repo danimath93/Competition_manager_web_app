@@ -11,6 +11,11 @@ export const CompetitionTipologyLabels = Object.freeze({
   [CompetitionTipology.COMPLEMENTARI]: 'Attività complementari',
 });
 
+// ID dei tipi categoria (config_tipo_categorie) con gestione speciale
+export const CategoryTypeId = Object.freeze({
+  DEMO: 16,
+});
+
 export const CompetitionLevel = Object.freeze({
   LOCAL: 'Locale',
   REGIONAL: 'Regionale',
