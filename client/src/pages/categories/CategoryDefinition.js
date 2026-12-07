@@ -32,11 +32,16 @@ import {
   ToggleButtonGroup,
   ToggleButton,
   Tooltip,
+  Badge,
+  Popover,
+  Menu,
+  MenuItem,
+  ListItemIcon,
   FormControlLabel,
   Switch,
 } from '@mui/material';
 import MuiButton from '@mui/material/Button';
-import { ArrowBack, Refresh, Edit, Delete, CallSplit, MergeType, Save, ExpandMore, ExpandLess, Settings, Summarize } from '@mui/icons-material';
+import { ArrowBack, Edit, Delete, CallSplit, MergeType, Save, ExpandMore, ExpandLess, Settings, Summarize, Close, ArrowDropDown } from '@mui/icons-material';
 import { FaTags } from 'react-icons/fa';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -54,7 +59,6 @@ import CategorySplit from './CategorySplit';
 import CategorySummaryModal from '../../components/CategorySummaryModal';
 import PageHeader from '../../components/PageHeader';
 import { CompetitionTipology } from '../../constants/enums/CompetitionEnums';
-import Button from '../../components/common/Button';
 import ConfirmActionModal from '../../components/common/ConfirmActionModal';
 import FilterBar from '../../components/common/FilterBar';
 import useFilters from '../../components/common/useFilters';
@@ -101,7 +105,9 @@ const CategoryDefinition = () => {
   const [selectedSavedCategories, setSelectedSavedCategories] = useState([]);
 
   // Opzioni di generazione personalizzata
-  const [showGenerationOptions, setShowGenerationOptions] = useState(false);
+  const [optionsAnchorEl, setOptionsAnchorEl] = useState(null);
+  // Menu "Azioni massive" delle categorie in anteprima
+  const [bulkActionsAnchorEl, setBulkActionsAnchorEl] = useState(null);
   const [generationOptions, setGenerationOptions] = useState({
     unisciAttivitaComplementari: false,
     unisciLivelloEsperienza: false,
@@ -181,9 +187,6 @@ const CategoryDefinition = () => {
       setGeneratedCategories(response.categorie || []);
       setIsGenerated(true);
       setSuccess(`Generate ${response.totaleCategorie || response.categorie?.length || 0} categorie con ${response.totaleAtleti || 0} atleti totali`);
-
-      // Chiudi il pannello opzioni dopo la generazione
-      setShowGenerationOptions(false);
     } catch (error) {
       console.error('Errore nella generazione:', error);
       setError('Errore nella generazione delle categorie: ' + (error?.message || 'Errore sconosciuto'));
@@ -237,15 +240,103 @@ const CategoryDefinition = () => {
     }
   };
 
-  const handleCancelCategories = () => {
+  // "Rigenera categorie": chiede conferma dell'annullamento dell'anteprima attuale, poi rigenera
+  const handleRegenerateCategories = () => {
     setCancelCategoriesModal(true);
   };
 
-  const confirmCancelCategories = () => {
+  const confirmRegenerateCategories = () => {
     setGeneratedCategories([]);
+    setSelectedGenCategories([]);
     setIsGenerated(false);
-    setSuccess('Categorie generate annullate con successo');
     setCancelCategoriesModal(false);
+    handleGenerateCategories();
+  };
+
+  // Esegue un'azione massiva chiudendo prima il menu
+  const runBulkAction = (action) => {
+    setBulkActionsAnchorEl(null);
+    action();
+  };
+
+  const renderSelectionHeader = (selectedCount, totalLabel, total, actions) => (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, height: '40px', overflow: 'hidden' }}>
+      {selectedCount === 0 ? (
+        <Typography variant="body2" sx={{ fontWeight: 500 }}>
+          {totalLabel}: {total}
+        </Typography>
+      ) : (
+        <>
+          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+            Selezionati: {selectedCount}
+          </Typography>
+          {actions && (
+            <>
+              <Divider orientation="vertical" flexItem />
+              {actions}
+            </>
+          )}
+        </>
+      )}
+    </Box>
+  );
+
+  const generationOptionsList = [
+    {
+      key: 'unisciAttivitaComplementari',
+      label: 'Unisci atleti nelle attività complementari',
+    },
+    {
+      key: 'unisciLivelloEsperienza',
+      label: 'Unisci categorie per livello esperienza',
+    },
+  ];
+  const activeOptionsCount = generationOptionsList.filter((o) => generationOptions[o.key]).length;
+
+  // Pulsante Genera/Rigenera + pulsante impostazioni a destra che apre il menu delle opzioni
+  const renderGenerateButton = () => {
+    const hasPreview = isGenerated && generatedCategories.length > 0;
+    return (
+      <>
+        <MuiButton
+          variant="contained"
+          startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}
+          onClick={hasPreview ? handleRegenerateCategories : handleGenerateCategories}
+          disabled={loading}>
+          {hasPreview ? 'Rigenera categorie' : 'Genera categorie'}
+        </MuiButton>
+        <Tooltip title="Opzioni di generazione categorie">
+          <IconButton onClick={(e) => setOptionsAnchorEl(e.currentTarget)} aria-label="Opzioni di generazione categorie">
+            <Badge badgeContent={activeOptionsCount} color="secondary">
+              <Settings />
+            </Badge>
+          </IconButton>
+        </Tooltip>
+
+        <Popover
+          open={Boolean(optionsAnchorEl)}
+          anchorEl={optionsAnchorEl}
+          onClose={() => setOptionsAnchorEl(null)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+          <Box sx={{ width: 360, p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Typography variant="subtitle2">Opzioni di generazione</Typography>
+              <IconButton size="small" onClick={() => setOptionsAnchorEl(null)}>
+                <Close fontSize="small" />
+              </IconButton>
+            </Box>
+            {generationOptionsList.map((o) => (
+              <FormControlLabel
+                key={o.key}
+                control={<Switch checked={generationOptions[o.key]} onChange={() => handleToggleGenerationOption(o.key)} color="primary" />}
+                label={<Typography variant="body2">{o.label}</Typography>}
+              />
+            ))}
+          </Box>
+        </Popover>
+      </>
+    );
   };
 
   const handleDelete = async (categoriaId) => {
@@ -892,89 +983,17 @@ const CategoryDefinition = () => {
         </Alert>
       )}
 
-      {/* Bottone Genera Categorie */}
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Box
-          sx={{
-            display: 'flex',
-            flexDirection: { xs: 'column', md: 'row' },
-            justifyContent: 'space-between',
-            alignItems: { xs: 'flex-start', md: 'center' },
-          }}>
-          <Box>
-            <Typography variant="h6" gutterBottom>
-              Generazione Categorie
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Genera automaticamente le categorie per questa competizione
-            </Typography>
-          </Box>
-          <Box sx={{ display: 'flex', gap: 2, mt: { xs: 2, md: 0 } }}>
-            <Button variant="outlined" icon={Settings} onClick={() => setShowGenerationOptions(!showGenerationOptions)} disabled={loading || isGenerated}>
-              Opzioni
-            </Button>
-            <Button icon={loading ? CircularProgress : Refresh} onClick={handleGenerateCategories} disabled={loading || isGenerated}>
-              Genera Categorie
-            </Button>
-          </Box>
-        </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        Genera le categorie della competizione premendo l'apposito pulsante. È possibile modificare le opzioni di generazione utilizzando il menu contestuale.
+        Una volta generate le categorie, sarà possibile operare su di esse ed eventualmente salvarle. Le categorie salvate sono visibili nella seconda tabella.
+      </Typography>
 
-        {/* Pannello Opzioni di Generazione */}
-        <Collapse in={showGenerationOptions} timeout="auto" unmountOnExit>
-          <Divider sx={{ my: 3 }} />
-          <Typography variant="subtitle1" gutterBottom fontWeight={600}>
-            Opzioni di Generazione
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Configura le opzioni per personalizzare la generazione delle categorie
-          </Typography>
+      {/* Generazione categorie: senza anteprima solo il pulsante (senza card), con anteprima il pulsante va nel titolo della sezione */}
+      {!(isGenerated && generatedCategories.length > 0) && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>{renderGenerateButton()}</Box>}
 
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={generationOptions.unisciAttivitaComplementari}
-                  onChange={() => handleToggleGenerationOption('unisciAttivitaComplementari')}
-                  color="primary"
-                />
-              }
-              label={
-                <Box>
-                  <Typography variant="body1">Unisci atleti nelle attività complementari</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Raggruppa atleti di diversi tipi nella stessa categoria
-                  </Typography>
-                </Box>
-              }
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={generationOptions.unisciLivelloEsperienza}
-                  onChange={() => handleToggleGenerationOption('unisciLivelloEsperienza')}
-                  color="primary"
-                />
-              }
-              label={
-                <Box>
-                  <Typography variant="body1">Unisci categorie per livello esperienza</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Raggruppa atleti di diversi livelli di esperienza nella stessa categoria
-                  </Typography>
-                </Box>
-              }
-            />
-          </Box>
-
-          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 3 }}>
-            <MuiButton variant="outlined" onClick={() => setShowGenerationOptions(false)}>
-              Chiudi
-            </MuiButton>
-          </Box>
-        </Collapse>
-
-        {/* Categorie Generate (Prima del salvataggio) */}
-        {isGenerated && generatedCategories.length > 0 && (
+      {/* Categorie Generate (Prima del salvataggio) */}
+      {isGenerated && generatedCategories.length > 0 && (
+        <Paper sx={{ p: 3, mb: 3 }}>
           <>
             <Box
               sx={{
@@ -983,31 +1002,9 @@ const CategoryDefinition = () => {
                 justifyContent: 'space-between',
                 alignItems: { xs: 'flex-start', md: 'center' },
                 mb: 2,
-                mt: 4,
               }}>
-              <Typography variant="h6">Anteprima Categorie Generate ({generatedCategories.length})</Typography>
-              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: { xs: 2, md: 0 } }}>
-                {selectedGenCategories.length > 0 && (
-                  <Chip label={`${selectedGenCategories.length} selezionate`} color="primary" onDelete={() => setSelectedGenCategories([])} />
-                )}
-                <MuiButton
-                  variant="contained"
-                  color="success"
-                  startIcon={<Save />}
-                  onClick={handleSaveSelected}
-                  disabled={selectedGenCategories.length === 0 || loading}>
-                  Salva
-                </MuiButton>
-                <MuiButton variant="outlined" startIcon={<MergeType />} onClick={handleConfirmMerge} disabled={selectedGenCategories.length < 2}>
-                  Unisci
-                </MuiButton>
-                <MuiButton variant="outlined" color="error" startIcon={<Delete />} onClick={handleDeleteSelected} disabled={selectedGenCategories.length === 0}>
-                  Elimina
-                </MuiButton>
-                <MuiButton variant="outlined" color="error" onClick={handleCancelCategories} disabled={loading}>
-                  Annulla
-                </MuiButton>
-              </Box>
+              <Typography variant="h6">Anteprima Categorie Generate</Typography>
+              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: { xs: 2, md: 0 } }}>{renderGenerateButton()}</Box>
             </Box>
 
             <Alert severity="info" sx={{ mb: 2 }}>
@@ -1018,6 +1015,45 @@ const CategoryDefinition = () => {
             <FilterBar config={genFilterConfig} values={genFilters.values} onChange={handleGenFiltersChange} mode="inline" sx={{ py: 2 }} />
 
             <Divider sx={{ mb: 2 }} />
+
+            {renderSelectionHeader(
+              selectedGenCategories.length,
+              'Totale categorie generate',
+              generatedCategories.length,
+              // Azioni massive solo con almeno 2 categorie selezionate
+              selectedGenCategories.length >= 2 && (
+                <>
+                  <MuiButton
+                    variant="outlined"
+                    size="small"
+                    endIcon={<ArrowDropDown />}
+                    onClick={(e) => setBulkActionsAnchorEl(e.currentTarget)}
+                    disabled={loading}>
+                    Azioni massive
+                  </MuiButton>
+                  <Menu anchorEl={bulkActionsAnchorEl} open={Boolean(bulkActionsAnchorEl)} onClose={() => setBulkActionsAnchorEl(null)}>
+                    <MenuItem onClick={() => runBulkAction(handleSaveSelected)}>
+                      <ListItemIcon>
+                        <Save fontSize="small" color="success" />
+                      </ListItemIcon>
+                      <ListItemText>Salva</ListItemText>
+                    </MenuItem>
+                    <MenuItem onClick={() => runBulkAction(handleConfirmMerge)} disabled={selectedGenCategories.length < 2}>
+                      <ListItemIcon>
+                        <MergeType fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText>Unisci</ListItemText>
+                    </MenuItem>
+                    <MenuItem onClick={() => runBulkAction(handleDeleteSelected)}>
+                      <ListItemIcon>
+                        <Delete fontSize="small" color="error" />
+                      </ListItemIcon>
+                      <ListItemText>Elimina</ListItemText>
+                    </MenuItem>
+                  </Menu>
+                </>
+              )
+            )}
 
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2, minHeight: 800 }}>
               {genPagination.items.map((categoria, index) => (
@@ -1052,8 +1088,8 @@ const CategoryDefinition = () => {
               )}
             </Box>
           </>
-        )}
-      </Paper>
+        </Paper>
+      )}
 
       {/* Categorie Salvate */}
       {categories.length > 0 ? (
@@ -1066,21 +1102,10 @@ const CategoryDefinition = () => {
               alignItems: { xs: 'flex-start', md: 'center' },
               mb: 2,
             }}>
-            <Typography variant="h6">Categorie Salvate ({categories.length})</Typography>
+            <Typography variant="h6">Categorie Salvate</Typography>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: { xs: 2, md: 0 } }}>
-              {selectedSavedCategories.length > 0 && (
-                <Chip label={`${selectedSavedCategories.length} selezionate`} color="primary" onDelete={() => setSelectedSavedCategories([])} />
-              )}
               <MuiButton variant="outlined" startIcon={<Summarize />} onClick={() => setShowSummaryModal(true)} disabled={loading}>
                 Riepilogo
-              </MuiButton>
-              <MuiButton
-                variant="outlined"
-                color="error"
-                startIcon={<Delete />}
-                onClick={handleDeleteSelectedSaved}
-                disabled={selectedSavedCategories.length === 0 || loading}>
-                Elimina
               </MuiButton>
             </Box>
           </Box>
@@ -1089,6 +1114,15 @@ const CategoryDefinition = () => {
           <FilterBar config={savedFilterConfig} values={savedFilters.values} onChange={handleSavedFiltersChange} mode="inline" sx={{ py: 2 }} />
 
           <Divider sx={{ mb: 2 }} />
+
+          {renderSelectionHeader(
+            selectedSavedCategories.length,
+            'Totale categorie salvate',
+            categories.length,
+            <MuiButton variant="outlined" size="small" color="error" startIcon={<Delete />} onClick={handleDeleteSelectedSaved} disabled={loading}>
+              Elimina
+            </MuiButton>
+          )}
 
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2, minHeight: 800 }}>
             {savedPagination.items.map((categoria, index) => (
@@ -1208,11 +1242,11 @@ const CategoryDefinition = () => {
       {/* Confirm Action Modals */}
       <ConfirmActionModal
         open={cancelCategoriesModal}
-        title="Annulla Categorie Generate"
-        message="Sei sicuro di voler annullare tutte le categorie generate? Questa azione non può essere annullata."
+        title="Rigenera Categorie"
+        message="Le categorie generate attualmente in anteprima verranno annullate e sostituite da una nuova generazione. Questa azione non può essere annullata."
         primaryButton={{
-          text: 'Annulla Categorie',
-          onClick: confirmCancelCategories,
+          text: 'Conferma',
+          onClick: confirmRegenerateCategories,
         }}
         secondaryButton={{
           text: 'Chiudi',
