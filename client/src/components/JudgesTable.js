@@ -4,7 +4,6 @@ import { itIT } from '@mui/x-data-grid/locales';
 import { Paper } from '@mui/material';
 import { Edit, Delete } from '@mui/icons-material';
 import { useAuth } from '../context/AuthContext';
-import { format } from 'date-fns';
 import muiTheme from '../styles/muiTheme';
 
 const JudgesTable = ({ judges, onEdit, onDelete }) => {
@@ -31,21 +30,24 @@ const JudgesTable = ({ judges, onEdit, onDelete }) => {
         sortable: true,
       },
       {
-        field: 'dataNascita',
-        headerName: 'Data di Nascita',
-        flex: 1,
-        minWidth: 130,
-        filterable: false,
+        field: 'livello',
+        headerName: 'Livello',
+        width: 100,
+        filterable: true,
         sortable: true,
-        valueGetter: (value, row) => new Date(row.dataNascita),
-        valueFormatter: (value) => {
-          if (!value) return 'N/A';
-          return format(new Date(value), 'dd/MM/yyyy');
-        },
       },
       {
-        field: 'livelloEsperienza',
-        headerName: 'Livello di Esperienza',
+        field: 'club',
+        headerName: 'Club',
+        flex: 1.5,
+        minWidth: 160,
+        filterable: true,
+        sortable: true,
+        valueGetter: (value, row) => row.club?.denominazione || '',
+      },
+      {
+        field: 'nazione',
+        headerName: 'Nazione',
         flex: 1,
         filterable: true,
         sortable: true,
@@ -56,6 +58,7 @@ const JudgesTable = ({ judges, onEdit, onDelete }) => {
         flex: 1,
         filterable: true,
         sortable: true,
+        valueGetter: (value, row) => row.regione || '',
       },
     ];
 

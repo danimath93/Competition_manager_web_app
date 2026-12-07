@@ -1,11 +1,29 @@
-const { Giudice } = require('../models');
+const { Giudice, Club } = require('../models');
 const logger = require('../helpers/logger/logger');
+
+const CLUB_INCLUDE = { model: Club, as: 'club', attributes: ['id', 'denominazione', 'abbreviazione'] };
+
+// Campi modificabili dal client (evita di scrivere id, club annidato, timestamp, ...)
+const pickJudgeFields = (body = {}) => {
+  const data = {};
+  ['nome', 'cognome', 'livello', 'nazione', 'regione', 'clubId'].forEach((key) => {
+    if (body[key] !== undefined) data[key] = body[key];
+  });
+  // Campi facoltativi: stringa vuota -> null (nazione torna al default)
+  if (data.regione === '') data.regione = null;
+  if (data.nazione === '' || data.nazione === null) data.nazione = 'Italia';
+  return data;
+};
 
 // Ottieni tutti i judge
 const getAllJudges = async (req, res) => {
   try {
     const judges = await Giudice.findAll({
-      order: [['nome', 'ASC']],
+      include: [CLUB_INCLUDE],
+      order: [
+        ['cognome', 'ASC'],
+        ['nome', 'ASC'],
+      ],
     });
     res.json(judges);
   } catch (error) {
@@ -41,7 +59,8 @@ const getJudgeById = async (req, res) => {
 // Crea un nuovo giudice
 const createJudge = async (req, res) => {
   try {
-    const newjudge = await Giudice.create(req.body);
+    const created = await Giudice.create(pickJudgeFields(req.body));
+    const newjudge = await Giudice.findByPk(created.id, { include: [CLUB_INCLUDE] });
     logger.info(`Giudice creato - ID: ${newjudge.id}, Nome: ${newjudge.nome}`);
     res.status(201).json(newjudge);
   } catch (error) {
@@ -64,7 +83,7 @@ const createJudge = async (req, res) => {
 const updateJudge = async (req, res) => {
   try {
     const { id } = req.params;
-    const [updatedRowsCount] = await Giudice.update(req.body, {
+    const [updatedRowsCount] = await Giudice.update(pickJudgeFields(req.body), {
       where: { id },
     });
 
@@ -73,7 +92,7 @@ const updateJudge = async (req, res) => {
       return res.status(404).json({ error: 'Giudice non trovato' });
     }
 
-    const updatedJudge = await Giudice.findByPk(id);
+    const updatedJudge = await Giudice.findByPk(id, { include: [CLUB_INCLUDE] });
     logger.info(`Giudice aggiornato - ID: ${id}`);
     res.json(updatedJudge);
   } catch (error) {

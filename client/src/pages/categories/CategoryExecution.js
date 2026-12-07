@@ -6,7 +6,7 @@ import { DataGrid, GridActionsCellItem } from '@mui/x-data-grid';
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField } from '@mui/material';
 import { itIT } from '@mui/x-data-grid/locales';
 import { FaTags } from 'react-icons/fa';
-import { PlayArrow, Print, ArrowBack, Person, FormatListNumbered } from '@mui/icons-material';
+import { PlayArrow, Print, ArrowBack, Person, FormatListNumbered, Gavel } from '@mui/icons-material';
 import { getCategoriesByCompetizione, getCategoriesByTableUser, updateCategoria } from '../../api/categories';
 import { startSvolgimentoCategoria } from '../../api/svolgimentoCategorie';
 import { getCompetitionDetails } from '../../api/competitions';
@@ -396,9 +396,19 @@ const CategoryExecution = () => {
 
       {/* Lista categorie */}
       <Paper sx={{ width: '100%', height: '100%', p: 3 }}>
-        <Typography variant="h6" gutterBottom>
-          Categorie definite
-        </Typography>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1 }}>
+          <Typography variant="h6">Categorie definite</Typography>
+          {!isTableUser && (
+            // TODO: collegare alla gestione della pool arbitrale (nuovo modello da definire)
+            <Tooltip title="Gestione pool arbitrale: disponibile prossimamente">
+              <span>
+                <MuiButton variant="outlined" startIcon={<Gavel />} disabled>
+                  Pool arbitrale
+                </MuiButton>
+              </span>
+            </Tooltip>
+          )}
+        </Box>
 
         {categories.length === 0 && (
           <Typography variant="body2" color="text.secondary">

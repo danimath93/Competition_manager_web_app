@@ -1,6 +1,8 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
 
+const JUDGE_LEVELS = ['I', 'II', 'III'];
+
 const Giudice = sequelize.define(
   'Giudice',
   {
@@ -23,45 +25,18 @@ const Giudice = sequelize.define(
         notEmpty: true,
       },
     },
-    dataNascita: {
-      type: DataTypes.DATEONLY,
+    livello: {
+      type: DataTypes.ENUM(...JUDGE_LEVELS),
       allowNull: false,
-      fieldq: 'data_nascita',
     },
-    codiceFiscale: {
-      type: DataTypes.STRING(16),
-      allowNull: false,
-      validate: {
-        len: [16, 16],
-      },
-      field: 'codice_fiscale',
-    },
-    livelloEsperienza: {
-      type: DataTypes.ENUM('Aspirante', 'Regionale', 'Nazionale', 'Internazionale'),
-      allowNull: false,
-      defaultValue: 'Aspirante',
-      field: 'livello_esperienza',
-    },
-    specializzazione: {
+    nazione: {
       type: DataTypes.STRING,
       allowNull: true,
-      comment: 'Specializzazione del giudice (es: Kata, Kumite, etc.)',
+      defaultValue: 'Italia',
     },
-    certificazioni: {
-      type: DataTypes.TEXT,
-      allowNull: true,
-      comment: 'Lista delle certificazioni del giudice',
-    },
-    telefono: {
+    regione: {
       type: DataTypes.STRING,
       allowNull: true,
-    },
-    email: {
-      type: DataTypes.STRING,
-      allowNull: true,
-      validate: {
-        isEmail: true,
-      },
     },
     clubId: {
       type: DataTypes.INTEGER,
@@ -75,14 +50,9 @@ const Giudice = sequelize.define(
   {
     tableName: 'giudici',
     timestamps: true,
-    indexes: [
-      {
-        name: 'unique_codice_fiscale_giudice',
-        unique: true,
-        fields: ['codice_fiscale'],
-      },
-    ],
   }
 );
+
+Giudice.JUDGE_LEVELS = JUDGE_LEVELS;
 
 module.exports = Giudice;

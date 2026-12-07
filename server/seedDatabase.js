@@ -287,42 +287,9 @@ const seedData = async () => {
 
     // Seed Giudici
     const giudici = await Giudice.bulkCreate([
-      {
-        nome: 'Roberto',
-        cognome: 'Esposito',
-        dataNascita: '1975-09-30',
-        codiceFiscale: 'SPRRBT75P30F839V',
-        livelloEsperienza: 'Nazionale',
-        specializzazione: 'Kata',
-        certificazioni: 'Arbitro Nazionale, Corso Aggiornamento 2023',
-        telefono: '333-5555555',
-        email: 'roberto.esposito@email.com',
-        clubId: 1,
-      },
-      {
-        nome: 'Elena',
-        cognome: 'Ricci',
-        dataNascita: '1980-12-18',
-        codiceFiscale: 'RCCLEN80T58L219Y',
-        livelloEsperienza: 'Regionale',
-        specializzazione: 'Kumite',
-        certificazioni: 'Arbitro Regionale',
-        telefono: '333-6666666',
-        email: 'elena.ricci@email.com',
-        clubId: 2,
-      },
-      {
-        nome: 'Alessandro',
-        cognome: 'Moretti',
-        dataNascita: '1972-04-25',
-        codiceFiscale: 'MRTLSN72D25H501Z',
-        livelloEsperienza: 'Internazionale',
-        specializzazione: 'Kata e Kumite',
-        certificazioni: 'Arbitro Internazionale WKF, Corso Aggiornamento 2024',
-        telefono: '333-7777777',
-        email: 'alessandro.moretti@email.com',
-        clubId: 3,
-      },
+      { nome: 'Roberto', cognome: 'Esposito', livello: 'II', nazione: 'Italia', regione: 'Campania', clubId: 1 },
+      { nome: 'Elena', cognome: 'Ricci', livello: 'I', nazione: 'Italia', regione: 'Lazio', clubId: 2 },
+      { nome: 'Alessandro', cognome: 'Moretti', livello: 'III', nazione: 'Italia', regione: 'Lombardia', clubId: 3 },
     ]);
     console.log('✅ Giudici creati');
 

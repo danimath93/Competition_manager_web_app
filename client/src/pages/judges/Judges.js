@@ -16,7 +16,6 @@ const Judges = () => {
   const [filteredJudges, setFilteredJudges] = useState([]);
   const [filters, setFilters] = useState({
     name: '',
-    experience: '',
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -44,10 +43,6 @@ const Judges = () => {
       result = result.filter((judge) => `${judge.nome} ${judge.cognome}`.toLowerCase().includes(filters.name.toLowerCase()));
     }
 
-    if (filters.experience) {
-      result = result.filter((judge) => judge.experience.toLowerCase().includes(filters.experience.toLowerCase()));
-    }
-
     setFilteredJudges(result);
   }, [filters, judges]);
 
@@ -66,20 +61,16 @@ const Judges = () => {
     setSelectedJudge(null);
   };
 
+  // In caso di errore la modale resta aperta e mostra il messaggio (l'errore viene rilanciato)
   const handleSaveJudge = async (judgeData) => {
-    try {
-      if (isEditMode) {
-        await updateJudge(judgeData.id, judgeData);
-      } else {
-        await createJudge(judgeData);
-      }
-      const judgesData = await loadAllJudges();
-      setJudges(judgesData);
-    } catch (error) {
-      console.error('Errore nel salvataggio del giudice:', error);
-    } finally {
-      handleCloseModal();
+    if (isEditMode) {
+      await updateJudge(judgeData.id, judgeData);
+    } else {
+      await createJudge(judgeData);
     }
+    const judgesData = await loadAllJudges();
+    setJudges(judgesData);
+    handleCloseModal();
   };
 
   const handleJudgeDeleteConfirm = (judge) => {
