@@ -80,6 +80,15 @@ const Categoria = sequelize.define(
       },
       field: 'table_user_id',
     },
+    judgingPanelId: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: {
+        model: 'judging_panels',
+        key: 'id',
+      },
+      field: 'judging_panel_id',
+    },
     ordine: {
       type: DataTypes.INTEGER,
       allowNull: true,

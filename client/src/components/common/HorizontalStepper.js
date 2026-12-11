@@ -10,9 +10,6 @@ import './HorizontalStepper.css';
  * @param {function} props.onStepClick - Funzione chiamata al click su uno step (opzionale)
  */
 const HorizontalStepper = ({ steps = [], activeStep = 0, onStepClick }) => {
-  // Calcola la larghezza della barra di progresso
-  const progressWidth = steps.length > 1 ? (activeStep / (steps.length - 1)) * 100 : 0;
-
   const handleStepClick = (index) => {
     if (onStepClick) {
       onStepClick(index);

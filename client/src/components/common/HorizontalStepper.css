@@ -4,7 +4,9 @@
 
 .horizontal-stepper {
   width: 100%;
-  padding: var(--spacing-xl) 0;
+  box-sizing: border-box;
+  /* Il margine laterale evita di tagliare le label del primo e dell'ultimo step, più larghe del cerchio */
+  padding: var(--spacing-xl) 64px;
 }
 
 .stepper-container {
@@ -133,6 +135,15 @@
   }
 
   .horizontal-stepper {
-    padding: var(--spacing-lg) 0;
+    padding: var(--spacing-lg) 8px;
+  }
+
+  /* Poco spazio laterale: le label estreme si allineano al bordo del proprio cerchio */
+  .stepper-step:first-child .stepper-label-active {
+    left: 0;
+  }
+
+  .stepper-step:last-child .stepper-label-active {
+    right: 0;
   }
 }

@@ -7,6 +7,15 @@ import CustomDataGridPagination from '../components/common/CustomDataGridPaginat
  * - Colori dal tema dell'applicazione (variabili CSS)
  * - Stili consistenti con le variabili CSS globali
  */
+// Dimensione "xsmall" per i campi nelle viste dense: più bassa e senza larghezza minima (size="xsmall")
+const xsmallField = {
+  minWidth: 0,
+  '& .MuiInputBase-root': {
+    height: '32px',
+    fontSize: '0.8125rem',
+  },
+};
+
 const muiCustomTheme = createTheme({
   // Tipografia globale con responsive breakpoints - Utilizza variabili CSS dove possibile
   typography: {
@@ -187,6 +196,15 @@ const muiCustomTheme = createTheme({
 
     // TextField
     MuiTextField: {
+      variants: [
+        {
+          props: { size: 'xsmall' },
+          style: {
+            ...xsmallField,
+            '& .MuiSelect-select': { paddingTop: '4px', paddingBottom: '4px', paddingLeft: '10px' },
+          },
+        },
+      ],
       defaultProps: {
         size: 'medium',
       },
@@ -210,6 +228,26 @@ const muiCustomTheme = createTheme({
 
     // Autocomplete
     MuiAutocomplete: {
+      variants: [
+        {
+          props: { size: 'xsmall' },
+          style: {
+            ...xsmallField,
+            // Icone più piccole, per lasciare spazio al testo
+            '& .MuiOutlinedInput-root': {
+              paddingLeft: '4px',
+              paddingRight: '42px !important',
+            },
+            '& .MuiOutlinedInput-root .MuiAutocomplete-input': { padding: '4px 4px 4px 6px' },
+            '& .MuiOutlinedInput-root .MuiAutocomplete-endAdornment': { right: '4px' },
+            '& .MuiAutocomplete-clearIndicator, & .MuiAutocomplete-popupIndicator': {
+              padding: 0,
+              marginRight: 0,
+              '& .MuiSvgIcon-root': { fontSize: '1.125rem' },
+            },
+          },
+        },
+      ],
       defaultProps: {
         size: 'medium',
       },

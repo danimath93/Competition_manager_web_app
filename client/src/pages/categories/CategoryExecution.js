@@ -17,6 +17,7 @@ import { getSvolgimentiByCompetizione } from '../../api/svolgimentoCategorie';
 import CategoryNotebookPrint from './print/CategoryNotebookPrint';
 import PageHeader from '../../components/PageHeader';
 import TableUserSelectorModal from '../../components/TableUserSelectorModal';
+import JudgingPanelsModal from '../../components/judging-panels/JudgingPanelsModal';
 import { getTableUsers } from '../../api/auth';
 import { CategoryStates } from '../../constants/enums/CategoryEnums';
 
@@ -32,6 +33,7 @@ const CategoryExecution = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showJudgingPanelsModal, setShowJudgingPanelsModal] = useState(false);
   const [printCategory, setPrintCategory] = useState(null);
   const [allCategorie, setAllCategorie] = useState([]);
   const [categoryStates, setCategoryStates] = useState({});
@@ -50,6 +52,9 @@ const CategoryExecution = () => {
   const isTableUser = useMemo(() => {
     return user?.permissions === 'table';
   }, [user]);
+
+  // La pool arbitrale è gestita solo da admin, superAdmin e club organizzatore (stesso controllo lato server)
+  const canManageJudgingPanels = isAdminOrSuperAdmin || (user?.permissions === 'club' && !!user.clubId && user.clubId === competition?.organizzatoreClubId);
 
   const getStatusColor = (stato) => {
     switch (stato) {
@@ -398,15 +403,10 @@ const CategoryExecution = () => {
       <Paper sx={{ width: '100%', height: '100%', p: 3 }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 1 }}>
           <Typography variant="h6">Categorie definite</Typography>
-          {!isTableUser && (
-            // TODO: collegare alla gestione della pool arbitrale (nuovo modello da definire)
-            <Tooltip title="Gestione pool arbitrale: disponibile prossimamente">
-              <span>
-                <MuiButton variant="outlined" startIcon={<Gavel />} disabled>
-                  Pool arbitrale
-                </MuiButton>
-              </span>
-            </Tooltip>
+          {canManageJudgingPanels && (
+            <MuiButton variant="outlined" startIcon={<Gavel />} onClick={() => setShowJudgingPanelsModal(true)}>
+              Pool arbitrale
+            </MuiButton>
           )}
         </Box>
 
@@ -428,6 +428,11 @@ const CategoryExecution = () => {
         }}
         category={printCategory}
       />
+
+      {/* Pool arbitrale */}
+      {canManageJudgingPanels && (
+        <JudgingPanelsModal open={showJudgingPanelsModal} onClose={() => setShowJudgingPanelsModal(false)} competitionId={competizioneId} />
+      )}
 
       {/* Table User Selector Modal */}
       <TableUserSelectorModal

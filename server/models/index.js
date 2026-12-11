@@ -5,6 +5,7 @@ const Club = require('./Club');
 const Atleta = require('./Atleta');
 const Giudice = require('./Giudice');
 const AgeGroupConfiguration = require('./AgeGroupConfiguration');
+const JudgingPanel = require('./JudgingPanel');
 const Competizione = require('./Competizione');
 const Categoria = require('./Categoria');
 const IscrizioneAtleta = require('./IscrizioneAtleta');
@@ -19,6 +20,7 @@ const DettaglioIscrizioneAtleta = require('./DettaglioIscrizioneAtleta');
 const Documento = require('./Documento');
 const ConfigTipoCosti = require('./ConfigTipoCosti');
 const ConfigNomiQuyen = require('./ConfigNomiQuyen');
+const JudgeAssignment = require('./JudgeAssignment');
 
 // Definisci le associazioni
 
@@ -330,6 +332,61 @@ Competizione.belongsTo(AgeGroupConfiguration, {
   as: 'ageGroupConfiguration',
 });
 
+// Competizione -> JudgingPanel (One-to-Many)
+Competizione.hasMany(JudgingPanel, {
+  foreignKey: 'competitionId',
+  as: 'judgingPanels',
+  onDelete: 'CASCADE',
+});
+JudgingPanel.belongsTo(Competizione, {
+  foreignKey: 'competitionId',
+  as: 'competition',
+});
+
+// ConfigTipoCompetizione -> JudgingPanel (One-to-Many)
+ConfigTipoCompetizione.hasMany(JudgingPanel, {
+  foreignKey: 'competitionTypeId',
+  as: 'judgingPanels',
+  onDelete: 'RESTRICT',
+});
+JudgingPanel.belongsTo(ConfigTipoCompetizione, {
+  foreignKey: 'competitionTypeId',
+  as: 'competitionType',
+});
+
+// JudgingPanel -> JudgeAssignment (One-to-Many)
+JudgingPanel.hasMany(JudgeAssignment, {
+  foreignKey: 'judgingPanelId',
+  as: 'assignments',
+  onDelete: 'CASCADE',
+});
+JudgeAssignment.belongsTo(JudgingPanel, {
+  foreignKey: 'judgingPanelId',
+  as: 'judgingPanel',
+});
+
+// Giudice -> JudgeAssignment (One-to-Many): eliminando un giudice il suo posto resta vuoto
+Giudice.hasMany(JudgeAssignment, {
+  foreignKey: 'judgeId',
+  as: 'assignments',
+  onDelete: 'CASCADE',
+});
+JudgeAssignment.belongsTo(Giudice, {
+  foreignKey: 'judgeId',
+  as: 'judge',
+});
+
+// JudgingPanel -> Categoria (One-to-Many): una commissione con categorie assegnate non è eliminabile
+JudgingPanel.hasMany(Categoria, {
+  foreignKey: 'judgingPanelId',
+  as: 'categories',
+  onDelete: 'RESTRICT',
+});
+Categoria.belongsTo(JudgingPanel, {
+  foreignKey: 'judgingPanelId',
+  as: 'judgingPanel',
+});
+
 // Esporta tutti i modelli e la connessione
 module.exports = {
   sequelize,
@@ -351,4 +408,6 @@ module.exports = {
   ConfigTipoCosti,
   ConfigNomiQuyen,
   AgeGroupConfiguration,
+  JudgingPanel,
+  JudgeAssignment,
 };
