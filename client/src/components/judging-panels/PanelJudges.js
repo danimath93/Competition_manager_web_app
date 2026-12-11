@@ -10,14 +10,30 @@ const PRINT_ROLE_LABELS = {
   [JudgeRole.TABLE]: 'Tavolo',
 };
 
-// Righe sempre presenti in stampa: quelle senza giudice restano vuote, da compilare a mano
-const PRINT_MIN_ROWS = {
-  [JudgeRole.CHIEF]: 1,
-  [JudgeRole.JUDGE]: 5,
-  [JudgeRole.TABLE]: 2,
-};
+// Gruppi di righe in stampa, con il numero minimo di righe sempre presenti: quelle senza giudice restano
+// vuote, da compilare a mano. Giudici e misti condividono gli stessi posti; le righe vuote sono "Giudice".
+// Se i giudici assegnati superano il minimo, compaiono tutti.
+const PRINT_ROW_GROUPS = [
+  { roles: [JudgeRole.CHIEF], minRows: 1 },
+  { roles: [JudgeRole.JUDGE, JudgeRole.MIXED], minRows: 5 },
+  { roles: [JudgeRole.RESERVE], minRows: 0 },
+  { roles: [JudgeRole.TABLE], minRows: 2 },
+];
 
 const getJudgesByRole = (panel, role) => (panel?.assignments || []).filter((a) => a.role === role).map((a) => a.judge);
+
+// Righe { role, number, judge } di un gruppo: prima i giudici assegnati, poi le righe vuote fino al minimo.
+// La numerazione è per ruolo; le righe vuote proseguono quella del primo ruolo del gruppo
+const getPrintRows = (panel, { roles, minRows }) => {
+  const rows = roles.flatMap((role) => getJudgesByRole(panel, role).map((judge, index) => ({ role, number: index + 1, judge })));
+  const fillerRole = roles[0];
+  let fillerNumber = rows.filter((row) => row.role === fillerRole).length;
+  while (rows.length < minRows) {
+    fillerNumber += 1;
+    rows.push({ role: fillerRole, number: fillerNumber, judge: null });
+  }
+  return rows;
+};
 
 // Versione a schermo: un giudice per riga, numerato se ce n'è più di uno con la stessa funzione
 const ScreenView = ({ panel }) => (
@@ -69,20 +85,21 @@ const PrintView = ({ panel }) => (
           </TableRow>
         </TableHead>
         <TableBody>
-          {JUDGE_ROLE_ORDER.flatMap((role) => {
-            const roleJudges = getJudgesByRole(panel, role);
-            const isItalic = role === JudgeRole.RESERVE || role === JudgeRole.TABLE;
-            return Array.from({ length: Math.max(roleJudges.length, PRINT_MIN_ROWS[role] || 0) }, (_, index) => (
-              <TableRow key={`${role}-${index}`}>
-                <TableCell sx={{ ...CELL_SX, fontWeight: 'bold', fontStyle: isItalic ? 'italic' : 'normal', whiteSpace: 'nowrap' }}>
-                  {PRINT_ROLE_LABELS[role]}
-                  {role === JudgeRole.CHIEF ? '' : ` ${index + 1}`}
-                </TableCell>
-                <TableCell sx={CELL_SX}>{roleJudges[index] ? `${roleJudges[index].cognome} ${roleJudges[index].nome}` : ''}</TableCell>
-                <TableCell sx={{ ...CELL_SX, height: 25 }}>&nbsp;</TableCell>
-              </TableRow>
-            ));
-          })}
+          {PRINT_ROW_GROUPS.flatMap((group) =>
+            getPrintRows(panel, group).map(({ role, number, judge }) => {
+              const isItalic = role === JudgeRole.RESERVE || role === JudgeRole.TABLE;
+              return (
+                <TableRow key={`${role}-${number}`}>
+                  <TableCell sx={{ ...CELL_SX, fontWeight: 'bold', fontStyle: isItalic ? 'italic' : 'normal', whiteSpace: 'nowrap' }}>
+                    {PRINT_ROLE_LABELS[role]}
+                    {role === JudgeRole.CHIEF ? '' : ` ${number}`}
+                  </TableCell>
+                  <TableCell sx={CELL_SX}>{judge ? `${judge.cognome} ${judge.nome}` : ''}</TableCell>
+                  <TableCell sx={{ ...CELL_SX, height: 25 }}>&nbsp;</TableCell>
+                </TableRow>
+              );
+            })
+          )}
         </TableBody>
       </Table>
     </TableContainer>
