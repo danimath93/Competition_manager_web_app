@@ -9,6 +9,9 @@ import { DEFAULT_ROLE_COUNTS, JudgeLevel, JudgeRole, JUDGE_ROLE_ORDER } from '..
 // Specialità che richiedono la pool arbitrale (le attività complementari no)
 export const JUDGED_TYPE_IDS = [CompetitionTipology.QUYEN, CompetitionTipology.COMBATTIMENTO];
 
+// Specialità di una categoria
+export const getCategoryTypeId = (category) => category.tipoCategoria?.tipoCompetizione?.id;
+
 // Oggetto { [typeId]: valore } con una voce per specialità
 export const byType = (getValue) => Object.fromEntries(JUDGED_TYPE_IDS.map((typeId) => [typeId, getValue(typeId)]));
 

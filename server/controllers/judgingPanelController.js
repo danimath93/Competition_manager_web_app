@@ -1,4 +1,4 @@
-const { sequelize, JudgingPanel, JudgeAssignment, Giudice, Competizione, Categoria, UtentiLogin } = require('../models');
+const { sequelize, JudgingPanel, JudgeAssignment, Giudice, Competizione, Categoria, ConfigTipoCategoria, UtentiLogin } = require('../models');
 const logger = require('../helpers/logger/logger');
 
 const { JUDGE_ROLES } = JudgeAssignment;
@@ -33,7 +33,12 @@ const findPanels = (competitionId) =>
   JudgingPanel.findAll({
     where: { competitionId, competitionTypeId: JUDGED_COMPETITION_TYPE_IDS },
     include: [
-      { model: JudgeAssignment, as: 'assignments', attributes: ['id', 'judgeId', 'role'] },
+      {
+        model: JudgeAssignment,
+        as: 'assignments',
+        attributes: ['id', 'judgeId', 'role'],
+        include: [{ model: Giudice, as: 'judge', attributes: ['id', 'nome', 'cognome'] }],
+      },
       { model: Categoria, as: 'categories', attributes: ['id'] },
     ],
     order: [
@@ -146,8 +151,67 @@ const savePanels = async (req, res) => {
   return getPanelsByCompetition(req, res);
 };
 
+// Imposta (o toglie, con judgingPanelId null) la commissione delle categorie indicate
+const assignCategories = async (req, res) => {
+  const { competitionId } = req.params;
+  const { assignments } = req.body;
+
+  const isValid =
+    Array.isArray(assignments) &&
+    assignments.length > 0 &&
+    assignments.every((a) => Number.isInteger(a?.categoryId) && (a.judgingPanelId === null || Number.isInteger(a.judgingPanelId)));
+  if (!isValid) {
+    return res.status(400).json({ error: 'Elenco delle categorie non valido' });
+  }
+
+  const transaction = await sequelize.transaction();
+  const fail = async (status, message) => {
+    await transaction.rollback();
+    logger.warn(`Assegnazione commissioni rifiutata (competizione ${competitionId}): ${message}`);
+    return res.status(status).json({ error: message });
+  };
+
+  try {
+    // Stesso lock del salvataggio: una commissione non può essere eliminata mentre la si assegna
+    const competition = await Competizione.findByPk(competitionId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!competition) return await fail(404, 'Competizione non trovata');
+
+    const categories = await Categoria.findAll({
+      where: { competizioneId: competitionId, id: assignments.map((a) => a.categoryId) },
+      include: [{ model: ConfigTipoCategoria, as: 'tipoCategoria', attributes: ['id', 'tipoCompetizioneId'] }],
+      transaction,
+    });
+    const categoriesById = new Map(categories.map((category) => [category.id, category]));
+    const panels = await JudgingPanel.findAll({ where: { competitionId }, transaction });
+    const panelsById = new Map(panels.map((panel) => [panel.id, panel]));
+
+    for (const { categoryId, judgingPanelId } of assignments) {
+      const category = categoriesById.get(categoryId);
+      if (!category) return await fail(409, 'Una o più categorie non esistono più: ricarica la pagina e riprova');
+      if (judgingPanelId !== null) {
+        const panel = panelsById.get(judgingPanelId);
+        if (!panel) return await fail(409, 'La commissione selezionata non esiste più: ricarica la pagina e riprova');
+        if (panel.competitionTypeId !== category.tipoCategoria?.tipoCompetizioneId) {
+          return await fail(400, `La commissione ${panel.number} non è della stessa specialità della categoria ${category.nome}`);
+        }
+      }
+      await Categoria.update({ judgingPanelId }, { where: { id: categoryId }, transaction });
+    }
+
+    await transaction.commit();
+  } catch (error) {
+    await transaction.rollback();
+    logger.error(`Errore nell'assegnazione delle commissioni (competizione ${competitionId}): ${error.message}`, { stack: error.stack });
+    return res.status(500).json({ error: "Errore nell'assegnazione delle commissioni", details: error.message });
+  }
+
+  logger.info(`Commissioni assegnate - Competizione: ${competitionId}, Categorie: ${assignments.length}`);
+  return res.json({ message: 'Commissioni assegnate con successo' });
+};
+
 module.exports = {
   requireCompetitionManager,
   getPanelsByCompetition,
   savePanels,
+  assignCategories,
 };

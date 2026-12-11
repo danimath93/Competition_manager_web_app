@@ -1,119 +1,58 @@
-import React, { useRef, useEffect } from 'react';
-import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  Box,
-  Typography,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  Divider,
-} from '@mui/material';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, CircularProgress, Typography } from '@mui/material';
 import { Print as PrintIcon, Close as CloseIcon } from '@mui/icons-material';
 import { useReactToPrint } from 'react-to-print';
 import { getCompetitionDetails } from '../../../api/competitions';
 import { getSvolgimentoByCategoriaId } from '../../../api/svolgimentoCategorie';
-import { CompetitionTipology } from '../../../constants/enums/CompetitionEnums';
-import CategoryNotebookPrintBracketView from './CategoryNotebookPrintBracketView';
-import CategoryNotebookPrintTableView from './CategoryNotebookPrintTableView';
+import CategoryNotebookPages from './CategoryNotebookPages';
 
-const CategoryNotebookPrint = ({ open, onClose, category, tabellone }) => {
+/**
+ * Anteprima e stampa del quaderno di gara di una categoria (category) o di più categorie in un unico documento (categories).
+ * tabellone, se presente, sostituisce quello salvato: va usato solo con una singola categoria.
+ */
+const CategoryNotebookPrint = ({ open, onClose, category, categories, tabellone }) => {
   const printRef = useRef(null);
+  const [data, setData] = useState(null); // { printList, competition, svolgimenti }, null finché non caricato
+  const [error, setError] = useState(null);
 
-  const [competition, setCompetition] = React.useState(null);
-  const [athletes, setAthletes] = React.useState([]);
-  const [orderedAthletes, setOrderedAthletes] = React.useState([]);
-  const [commission, setCommission] = React.useState({});
-  const [startLetter, setStartLetter] = React.useState('N/A');
-  const [competitionTipology, setCompetitionTipology] = React.useState(CompetitionTipology.QUYEN);
+  const printList = useMemo(() => categories || (category ? [category] : []), [categories, category]);
+  const isSingle = printList.length === 1;
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
-    documentTitle: `Quaderno_Gara_${category?.nome || 'Categoria'}`,
+    documentTitle: isSingle ? `Quaderno_Gara_${printList[0].nome}` : `Quaderni_Gara_${data?.competition?.nome || 'Competizione'}`,
   });
 
   useEffect(() => {
-    const loadData = async () => {
-      if (!category || !open) return;
-      try {
-        // Carica dettagli competizione
-        const compDetails = await getCompetitionDetails(category.competizioneId);
-        setCompetition(compDetails);
-        setCompetitionTipology(category.tipoCategoria?.tipoCompetizione?.id || CompetitionTipology.QUYEN);
+    if (!open || printList.length === 0) return undefined;
+    let cancelled = false;
 
-        // Carica svolgimento categoria per ottenere atleti
-        const svolgimento = await getSvolgimentoByCategoriaId(category.id);
-        const sortedAthletes = (svolgimento.atleti || []).sort((a, b) => {
-          const surnameA = (a.cognome || '').toUpperCase();
-          const surnameB = (b.cognome || '').toUpperCase();
-          return surnameA.localeCompare(surnameB);
-        });
-        setAthletes(sortedAthletes);
-        setStartLetter(svolgimento.letteraEstratta || 'N/A');
+    setData(null);
+    setError(null);
+    Promise.all([getCompetitionDetails(printList[0].competizioneId), Promise.all(printList.map((cat) => getSvolgimentoByCategoriaId(cat.id)))])
+      .then(([competition, svolgimenti]) => {
+        if (!cancelled) setData({ printList, competition, svolgimenti });
+      })
+      .catch((err) => {
+        console.error('Errore caricamento dati quaderno di gara:', err);
+        if (!cancelled) setError('Errore nel caricamento dei dati del quaderno di gara');
+      });
 
-        // Ordina atleti per cognome
-        if (svolgimento.letteraEstratta && svolgimento?.atleti.length > 0) {
-          const ordered = orderAthletesByKeyLetter(svolgimento.atleti, svolgimento.letteraEstratta);
-          setOrderedAthletes(ordered);
-        }
-      } catch (error) {
-        console.error('Errore caricamento dati quaderno di gara:', error);
-        setAthletes([]);
-        setOrderedAthletes([]);
-        setStartLetter('N/A');
-      }
+    return () => {
+      cancelled = true;
     };
-    loadData();
-  }, [category, open]);
+  }, [printList, open]);
 
-  // TODO: inserire la gestione della commisione caricando i dati necessari
+  if (printList.length === 0) return null;
 
-  const orderAthletesByKeyLetter = (atleti, keyLetter) => {
-    if (!keyLetter) return atleti;
-
-    // Ordina gli atleti alfabeticamente per cognome
-    const orderedAthletes = [...(atleti || [])].sort((a, b) => {
-      const nameA = (a.cognome || '').toUpperCase();
-      const nameB = (b.cognome || '').toUpperCase();
-      return nameA.localeCompare(nameB);
-    });
-
-    // Ruota l'array in modo che i primi atleti siano quelli con la lettera estratta
-    let orderedByLetter = [];
-    let orderIdx = orderedAthletes.findIndex((a) => (a.cognome || '').toUpperCase().startsWith(keyLetter.toUpperCase()));
-    if (orderIdx !== -1) {
-      orderedByLetter = [...orderedAthletes.slice(orderIdx), ...orderedAthletes.slice(0, orderIdx)];
-    } else {
-      // Se la lettera non corrisponde a nessun atleta, prende il primo cognome successivo con la lettera più vicina
-      orderIdx = orderedAthletes.findIndex((a) => (a.cognome || '').toUpperCase() > keyLetter.toUpperCase());
-      orderedByLetter = orderIdx !== -1 ? [...orderedAthletes.slice(orderIdx), ...orderedAthletes.slice(0, orderIdx)] : orderedAthletes;
-    }
-    return orderedByLetter;
-  };
-
-  const getUppercase = (str) => {
-    return (str || '').toUpperCase();
-  };
-
-  const getUpperLowerCase = (str) => {
-    if (!str) return '';
-    return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
-  };
-
-  if (!category) return null;
+  // I dati possono riferirsi per un attimo all'elenco precedente
+  const isReady = data?.printList === printList;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="lg" fullWidth>
       <DialogTitle>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Typography variant="h6">Quaderno di Gara - {category.nome}</Typography>
+          <Typography variant="h6">{isSingle ? `Quaderno di Gara - ${printList[0].nome}` : `Quaderni di Gara - ${printList.length} categorie`}</Typography>
           <Button onClick={onClose} size="small">
             <CloseIcon />
           </Button>
@@ -183,316 +122,38 @@ const CategoryNotebookPrint = ({ open, onClose, category, tabellone }) => {
             }
           `}
         </style>
-        <Box
-          ref={printRef}
-          sx={{
-            bgcolor: 'white',
-            p: 3,
-            '& *': { fontFamily: 'Arial, sans-serif' },
-          }}>
-          {/* PRIMA PAGINA */}
-          <Box>
-            {/* Intestazione */}
-            <Box sx={{ textAlign: 'center', mb: 2 }}>
-              <Typography variant="h4" sx={{ fontWeight: 'bold', mb: 2, fontSize: '1.2rem' }}>
-                {competition?.nome}
-              </Typography>
-              <Typography variant="h5" sx={{ fontWeight: 'bold', mb: 0.5, fontSize: '1.0rem', textDecoration: 'underline' }}>
-                QUADERNO DI GARA
-              </Typography>
-              <Typography variant="h5" sx={{ mb: 1, fontSize: '1.0rem' }}>
-                Categoria: {category.nome}
-              </Typography>
-              <Divider sx={{ my: 1 }} />
-            </Box>
-
-            {/* DUE COLONNE */}
-            <Box sx={{ display: 'flex', gap: 3 }}>
-              {/* COLONNA SINISTRA - Atleti */}
-              <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 1, fontSize: '0.95rem', textAlign: 'center' }}>
-                  Iscrizioni ({athletes.length})
-                </Typography>
-                <TableContainer component={Paper} variant="outlined">
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow sx={{ bgcolor: 'grey.200' }}>
-                        <TableCell sx={{ fontWeight: 'bold', border: '1px solid black', fontSize: '0.7rem', p: 0.5 }}>N°</TableCell>
-                        <TableCell sx={{ fontWeight: 'bold', border: '1px solid black', fontSize: '0.7rem', p: 0.5 }}>Cognome Nome</TableCell>
-                        <TableCell sx={{ fontWeight: 'bold', border: '1px solid black', fontSize: '0.7rem', p: 0.5 }}>Associazione</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {athletes.map((athlete, index) => (
-                        <TableRow key={athlete.id}>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>{index + 1}</TableCell>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                            {getUppercase(athlete.cognome)} {getUpperLowerCase(athlete.nome)}
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                            {athlete.club?.abbreviazione || athlete.club?.denominazione || 'N/D'}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-
-                {/* Lettera Estratta - Solo per competizioni non di combattimento */}
-                {competitionTipology !== CompetitionTipology.COMBATTIMENTO && (
-                  <Box sx={{ mt: 'auto', pt: 2, textAlign: 'center' }}>
-                    <Typography sx={{ fontWeight: 'bold', fontSize: '0.85rem' }}>
-                      Lettera di esecuzione estratta: <span style={{ fontSize: '1rem' }}>{startLetter}</span>
-                    </Typography>
-                  </Box>
-                )}
-              </Box>
-
-              {/* COLONNA DESTRA - Podio e Commissione */}
-              <Box sx={{ flex: 1 }}>
-                {/* Sezione Podio */}
-                <Box sx={{ mb: 3 }}>
-                  <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 1, fontSize: '0.95rem', textAlign: 'center' }}>
-                    Classifica
-                  </Typography>
-                  <TableContainer component={Paper} variant="outlined">
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow sx={{ bgcolor: 'grey.200' }}>
-                          <TableCell
-                            sx={{
-                              fontWeight: 'bold',
-                              border: '1px solid black',
-                              width: '15%',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            Posizione
-                          </TableCell>
-                          <TableCell
-                            sx={{
-                              fontWeight: 'bold',
-                              border: '1px solid black',
-                              width: '45%',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            Cognome Nome
-                          </TableCell>
-                          <TableCell
-                            sx={{
-                              fontWeight: 'bold',
-                              border: '1px solid black',
-                              width: '40%',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            Associazione
-                          </TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        <TableRow>
-                          <TableCell
-                            sx={{
-                              border: '1px solid black',
-                              fontWeight: 'bold',
-                              bgcolor: '#FFD700',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            🥇 1°
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 35, fontSize: '0.65rem', p: 0.5 }}>&nbsp;</TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 35, fontSize: '0.65rem', p: 0.5 }}>&nbsp;</TableCell>
-                        </TableRow>
-                        <TableRow>
-                          <TableCell
-                            sx={{
-                              border: '1px solid black',
-                              fontWeight: 'bold',
-                              bgcolor: '#C0C0C0',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            🥈 2°
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 35, fontSize: '0.65rem', p: 0.5 }}>&nbsp;</TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 35, fontSize: '0.65rem', p: 0.5 }}>&nbsp;</TableCell>
-                        </TableRow>
-                        <TableRow>
-                          <TableCell
-                            sx={{
-                              border: '1px solid black',
-                              fontWeight: 'bold',
-                              bgcolor: '#CD7F32',
-                              color: 'white',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            🥉 3°
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 35, fontSize: '0.65rem', p: 0.5 }}>&nbsp;</TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 35, fontSize: '0.65rem', p: 0.5 }}>&nbsp;</TableCell>
-                        </TableRow>
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                </Box>
-
-                {/* Commissione Giudicante */}
-                <Box>
-                  <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 1, fontSize: '0.95rem', textAlign: 'center' }}>
-                    Commissione
-                  </Typography>
-                  <TableContainer component={Paper} variant="outlined">
-                    <Table size="small">
-                      <TableHead>
-                        <TableRow sx={{ bgcolor: 'grey.200' }}>
-                          <TableCell
-                            sx={{
-                              fontWeight: 'bold',
-                              border: '1px solid black',
-                              width: '15%',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            Qualifica
-                          </TableCell>
-                          <TableCell
-                            sx={{
-                              fontWeight: 'bold',
-                              border: '1px solid black',
-                              width: '45%',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            Cognome Nome
-                          </TableCell>
-                          <TableCell
-                            sx={{
-                              fontWeight: 'bold',
-                              border: '1px solid black',
-                              width: '40%',
-                              fontSize: '0.7rem',
-                              p: 0.5,
-                            }}>
-                            Firma
-                          </TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {/* Capo commissione */}
-                        <TableRow>
-                          <TableCell
-                            sx={{
-                              border: '1px solid black',
-                              fontWeight: 'bold',
-                              width: '10%',
-                              fontSize: '0.65rem',
-                              p: 0.3,
-                            }}>
-                            Capo Commissione
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}></TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                        </TableRow>
-
-                        {/* Giudici principali */}
-                        {[1, 2, 3, 4, 5].map((num) => {
-                          const judge = null;
-                          return (
-                            <TableRow key={`main-${num}`}>
-                              <TableCell sx={{ border: '1px solid black', fontWeight: 'bold', fontSize: '0.65rem', p: 0.3 }}>Giudice {num}</TableCell>
-                              <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                                {judge ? `${judge.cognome} ${judge.nome}` : ''}
-                              </TableCell>
-                              <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                            </TableRow>
-                          );
-                        })}
-
-                        {/* Giudici riserva */}
-                        {[1].map((num) => {
-                          const judge = null;
-                          return (
-                            <TableRow key={`reserve-${num}`}>
-                              <TableCell
-                                sx={{
-                                  border: '1px solid black',
-                                  fontWeight: 'bold',
-                                  fontStyle: 'italic',
-                                  fontSize: '0.65rem',
-                                  p: 0.3,
-                                }}>
-                                Giudice R. {num}
-                              </TableCell>
-                              <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                                {judge ? `${judge.cognome} ${judge.nome}` : ''}
-                              </TableCell>
-                              <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                            </TableRow>
-                          );
-                        })}
-
-                        {/* Tavolo */}
-                        {[1, 2].map((num) => {
-                          const judge = null;
-                          return (
-                            <TableRow key={`table-${num}`}>
-                              <TableCell
-                                sx={{
-                                  border: '1px solid black',
-                                  fontWeight: 'bold',
-                                  fontStyle: 'italic',
-                                  fontSize: '0.65rem',
-                                  p: 0.3,
-                                }}>
-                                Addetto T. {num}
-                              </TableCell>
-                              <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                                {judge ? `${judge.cognome} ${judge.nome}` : ''}
-                              </TableCell>
-                              <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                </Box>
-              </Box>
-            </Box>
+        {error && <Alert severity="error">{error}</Alert>}
+        {!isReady && !error && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+            <CircularProgress />
           </Box>
-
-          {/* SECONDA PAGINA - Tabelle Punteggi o Tabellone Combattimenti */}
-          <Box className="page-break" sx={{ pt: 3 }}>
-            <Box className="second-page-content">
-              {/* Intestazione seconda pagina */}
-              {competitionTipology === CompetitionTipology.COMBATTIMENTO ? null : (
-                <Box sx={{ textAlign: 'center', mb: 1.5 }}>
-                  <Typography variant="h5" sx={{ fontWeight: 'bold', fontSize: '1.2rem' }}>
-                    {category.nome} - {competitionTipology === CompetitionTipology.COMBATTIMENTO ? 'Tabellone Combattimenti' : 'Tabella Punteggi'}
-                  </Typography>
-                  <Divider sx={{ my: 1 }} />
-                </Box>
-              )}
-
-              {/* Visualizzazione condizionale: Tabellone o Griglia */}
-              {competitionTipology === CompetitionTipology.COMBATTIMENTO ? (
-                <CategoryNotebookPrintBracketView tabellone={tabellone} athletes={athletes} />
-              ) : (
-                <CategoryNotebookPrintTableView orderedAthletes={orderedAthletes} getUppercase={getUppercase} getUpperLowerCase={getUpperLowerCase} />
-              )}
-            </Box>
+        )}
+        {isReady && (
+          <Box
+            ref={printRef}
+            sx={{
+              bgcolor: 'white',
+              p: 3,
+              '& *': { fontFamily: 'Arial, sans-serif' },
+            }}>
+            {printList.map((cat, index) => (
+              <CategoryNotebookPages
+                key={cat.id}
+                category={cat}
+                competition={data.competition}
+                svolgimento={data.svolgimenti[index]}
+                tabellone={tabellone}
+                isFirst={index === 0}
+              />
+            ))}
           </Box>
-        </Box>
+        )}
       </DialogContent>
 
       <DialogActions>
         <Button onClick={onClose}>Chiudi</Button>
-        <Button onClick={handlePrint} variant="contained" startIcon={<PrintIcon />} color="primary">
-          Stampa Quaderno
+        <Button onClick={handlePrint} variant="contained" startIcon={<PrintIcon />} color="primary" disabled={!isReady}>
+          {isSingle ? 'Stampa Quaderno' : 'Stampa Quaderni'}
         </Button>
       </DialogActions>
     </Dialog>

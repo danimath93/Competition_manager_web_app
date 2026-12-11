@@ -8,4 +8,7 @@ router.get('/competition/:competitionId', judgingPanelController.requireCompetit
 // PUT /api/judging-panels/competition/:competitionId - Sovrascrive le commissioni di una competizione
 router.put('/competition/:competitionId', judgingPanelController.requireCompetitionManager, judgingPanelController.savePanels);
 
+// PUT /api/judging-panels/competition/:competitionId/categories - Imposta la commissione delle categorie indicate
+router.put('/competition/:competitionId/categories', judgingPanelController.requireCompetitionManager, judgingPanelController.assignCategories);
+
 module.exports = router;

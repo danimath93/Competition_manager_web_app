@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Container, Typography, Box, Paper, Alert, CircularProgress, Tooltip, Chip } from '@mui/material';
+import { Container, Typography, Box, Paper, Alert, CircularProgress, Tooltip, Chip, Divider, Menu, MenuItem, ListItemIcon, ListItemText } from '@mui/material';
 import MuiButton from '@mui/material/Button';
 import { DataGrid, GridActionsCellItem } from '@mui/x-data-grid';
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, TextField } from '@mui/material';
 import { itIT } from '@mui/x-data-grid/locales';
 import { FaTags } from 'react-icons/fa';
-import { PlayArrow, Print, ArrowBack, Person, FormatListNumbered, Gavel } from '@mui/icons-material';
+import { PlayArrow, Print, ArrowBack, Person, FormatListNumbered, Gavel, ArrowDropDown } from '@mui/icons-material';
 import { getCategoriesByCompetizione, getCategoriesByTableUser, updateCategoria } from '../../api/categories';
 import { startSvolgimentoCategoria } from '../../api/svolgimentoCategorie';
 import { getCompetitionDetails } from '../../api/competitions';
@@ -18,6 +18,9 @@ import CategoryNotebookPrint from './print/CategoryNotebookPrint';
 import PageHeader from '../../components/PageHeader';
 import TableUserSelectorModal from '../../components/TableUserSelectorModal';
 import JudgingPanelsModal from '../../components/judging-panels/JudgingPanelsModal';
+import PanelAssignmentModal from '../../components/judging-panels/PanelAssignmentModal';
+import { getCategoryTypeId, JUDGED_TYPE_IDS } from '../../components/judging-panels/judgingPanelUtils';
+import { assignCategoriesToPanels, getJudgingPanels } from '../../api/judgingPanels';
 import { getTableUsers } from '../../api/auth';
 import { CategoryStates } from '../../constants/enums/CategoryEnums';
 
@@ -34,12 +37,20 @@ const CategoryExecution = () => {
   const [error, setError] = useState(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showJudgingPanelsModal, setShowJudgingPanelsModal] = useState(false);
-  const [printCategory, setPrintCategory] = useState(null);
+  const [printCategories, setPrintCategories] = useState([]);
   const [allCategorie, setAllCategorie] = useState([]);
   const [categoryStates, setCategoryStates] = useState({});
-  const [showTableUserModal, setShowTableUserModal] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [tableUsers, setTableUsers] = useState([]);
+  const [judgingPanels, setJudgingPanels] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkActionsAnchorEl, setBulkActionsAnchorEl] = useState(null);
+  const [message, setMessage] = useState(null); // { severity, text }: esito delle azioni
+  // Categorie su cui agiscono le modali di utente tavolo e commissione (una o più)
+  const [showTableUserModal, setShowTableUserModal] = useState(false);
+  const [tableUserTargets, setTableUserTargets] = useState([]);
+  const [showPanelModal, setShowPanelModal] = useState(false);
+  const [panelTargets, setPanelTargets] = useState([]);
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [orderValue, setOrderValue] = useState('');
   const [orderError, setOrderError] = useState('');
@@ -73,6 +84,31 @@ const CategoryExecution = () => {
     }
   };
 
+  // Carica gli stati di svolgimento delle categorie: { [categoriaId]: stato }
+  const fetchCategoryStates = useCallback(async () => {
+    const svolgimenti = await getSvolgimentiByCompetizione(competizioneId);
+    const statesMap = {};
+    svolgimenti.forEach((svolg) => {
+      if (svolg.categoriaId) {
+        statesMap[svolg.categoriaId] = svolg.stato || CategoryStates.DA_DEFINIRE;
+      }
+    });
+    setCategoryStates(statesMap);
+    return statesMap;
+  }, [competizioneId]);
+
+  const loadJudgingPanels = useCallback(async () => {
+    try {
+      setJudgingPanels(await getJudgingPanels(competizioneId));
+    } catch (error) {
+      console.error('Errore nel caricamento delle commissioni:', error);
+    }
+  }, [competizioneId]);
+
+  useEffect(() => {
+    if (canManageJudgingPanels) loadJudgingPanels();
+  }, [canManageJudgingPanels, loadJudgingPanels]);
+
   const updateCategoryState = (categoriaId, newState) => {
     setCategoryStates((prevStates) => ({
       ...prevStates,
@@ -82,21 +118,33 @@ const CategoryExecution = () => {
 
   const handleClosePrintModal = () => {
     setShowPrintModal(false);
-    setPrintCategory(null);
+    setPrintCategories([]);
   };
+
+  const handleCloseJudgingPanelsModal = () => {
+    setShowJudgingPanelsModal(false);
+    loadJudgingPanels();
+  };
+
+  // Utente tavolo già impostato, se è lo stesso per tutte le categorie
+  const currentTableUserId = tableUserTargets.every((cat) => cat.tableUserId === tableUserTargets[0].tableUserId) ? tableUserTargets[0]?.tableUserId : null;
 
   const handleGoBack = () => {
     navigate('/categories');
   };
 
-  const handleOpenTableUserModal = (category) => {
-    setSelectedCategory(category);
+  const handleOpenTableUserModal = (targets) => {
+    setTableUserTargets(targets);
     setShowTableUserModal(true);
+  };
+
+  const handleOpenPanelModal = (targets) => {
+    setPanelTargets(targets);
+    setShowPanelModal(true);
   };
 
   const handleCloseTableUserModal = () => {
     setShowTableUserModal(false);
-    setSelectedCategory(null);
   };
 
   const handleOpenOrderSelectorModal = (category) => {
@@ -114,15 +162,57 @@ const CategoryExecution = () => {
   };
 
   const handleConfirmTableUser = async (userId) => {
+    const targets = tableUserTargets;
+    const results = await Promise.allSettled(targets.map((cat) => updateCategoria(cat.id, { tableUserId: userId })));
+    // Aggiorna solo lo stato locale invece di ricaricare tutto
+    const updatedIds = targets.filter((_, index) => results[index].status === 'fulfilled').map((cat) => cat.id);
+    setCategories((prevCategories) => prevCategories.map((cat) => (updatedIds.includes(cat.id) ? { ...cat, tableUserId: userId } : cat)));
+
+    const failed = targets.filter((cat) => !updatedIds.includes(cat.id));
+    setMessage(
+      failed.length > 0
+        ? { severity: 'error', text: `Utente tavolo non aggiornato per: ${failed.map((cat) => cat.nome).join(', ')}` }
+        : { severity: 'success', text: 'Utente tavolo aggiornato con successo' }
+    );
+  };
+
+  const handleConfirmPanel = async (assignments) => {
+    await assignCategoriesToPanels(competizioneId, assignments);
+    const panelByCategory = new Map(assignments.map((a) => [a.categoryId, a.judgingPanelId]));
+    setCategories((prevCategories) =>
+      prevCategories.map((cat) => (panelByCategory.has(cat.id) ? { ...cat, judgingPanelId: panelByCategory.get(cat.id) } : cat))
+    );
+    setMessage({ severity: 'success', text: 'Commissione aggiornata con successo' });
+  };
+
+  const selectedCategories = categories.filter((cat) => selectedIds.includes(cat.id));
+
+  // Stampa un unico documento con i quaderni delle categorie selezionate, solo se sono tutte definite
+  const handlePrintSelected = async () => {
+    setMessage(null);
     try {
-      await updateCategoria(selectedCategory.id, { tableUserId: userId });
-      // Aggiorna solo lo stato locale invece di ricaricare tutto
-      setCategories((prevCategories) => prevCategories.map((cat) => (cat.id === selectedCategory.id ? { ...cat, tableUserId: userId } : cat)));
-      handleCloseTableUserModal();
+      // Gli stati possono essere cambiati da un'altra scheda
+      const states = await fetchCategoryStates();
+      const undefinedCategories = selectedCategories.filter((cat) => (states[cat.id] || CategoryStates.DA_DEFINIRE) === CategoryStates.DA_DEFINIRE);
+      if (undefinedCategories.length > 0) {
+        setMessage({
+          severity: 'error',
+          text: `Impossibile stampare: le seguenti categorie sono ancora da definire: ${undefinedCategories.map((cat) => cat.nome).join(', ')}`,
+        });
+        return;
+      }
+      setPrintCategories(selectedCategories);
+      setShowPrintModal(true);
     } catch (error) {
-      console.error("Errore nell'aggiornamento dell'utente tavolo:", error);
-      setError("Errore nell'aggiornamento dell'utente tavolo");
+      console.error('Errore nella stampa dei quaderni di gara:', error);
+      setMessage({ severity: 'error', text: 'Errore nella stampa dei quaderni di gara' });
     }
+  };
+
+  // Esegue un'azione massiva chiudendo prima il menu
+  const runBulkAction = (action) => {
+    setBulkActionsAnchorEl(null);
+    action();
   };
 
   const handleConfirmOrder = async () => {
@@ -177,7 +267,7 @@ const CategoryExecution = () => {
     const handlePrintCategory = async (cat) => {
       const res = await startSvolgimentoCategoria({ categoriaId: cat.id, competizioneId });
       updateCategoryState(cat.id, res?.stato);
-      setPrintCategory(cat);
+      setPrintCategories([cat]);
       setShowPrintModal(true);
     };
 
@@ -260,6 +350,21 @@ const CategoryExecution = () => {
       });
     }
 
+    // Colonna Commissione per chi gestisce la pool arbitrale
+    if (canManageJudgingPanels) {
+      baseColumns.push({
+        field: 'judgingPanelId',
+        headerName: 'Commissione',
+        width: 130,
+        align: 'center',
+        headerAlign: 'center',
+        sortable: true,
+        filterable: false,
+        valueGetter: (value) => judgingPanels.find((panel) => panel.id === value)?.number ?? null,
+        renderCell: (params) => params.value ?? '-',
+      });
+    }
+
     // Colonna Azioni
     baseColumns.push({
       field: 'actions',
@@ -276,7 +381,7 @@ const CategoryExecution = () => {
         // Aggiungi azione per selezionare utente tavolo solo per admin/superAdmin
         if (isAdminOrSuperAdmin) {
           actions.push(
-            <GridActionsCellItem icon={<Person />} label="Seleziona utente tavolo" onClick={() => handleOpenTableUserModal(params.row)} showInMenu={true} />
+            <GridActionsCellItem icon={<Person />} label="Seleziona utente tavolo" onClick={() => handleOpenTableUserModal([params.row])} showInMenu={true} />
           );
           actions.push(
             <GridActionsCellItem
@@ -288,12 +393,18 @@ const CategoryExecution = () => {
           );
         }
 
+        if (canManageJudgingPanels && JUDGED_TYPE_IDS.includes(getCategoryTypeId(params.row))) {
+          actions.push(
+            <GridActionsCellItem icon={<Gavel />} label="Imposta commissione" onClick={() => handleOpenPanelModal([params.row])} showInMenu={true} />
+          );
+        }
+
         return actions;
       },
     });
 
     return baseColumns;
-  }, [allCategorie, categoryStates, competizioneId, isAdminOrSuperAdmin, tableUsers]);
+  }, [allCategorie, categoryStates, competizioneId, isAdminOrSuperAdmin, tableUsers, canManageJudgingPanels, judgingPanels]);
 
   useEffect(() => {
     const loadCompetition = async () => {
@@ -334,14 +445,7 @@ const CategoryExecution = () => {
 
     const loadCategoryStates = async () => {
       try {
-        const svolgimenti = await getSvolgimentiByCompetizione(competizioneId);
-        const statesMap = {};
-        svolgimenti.forEach((svolg) => {
-          if (svolg.categoriaId) {
-            statesMap[svolg.categoriaId] = svolg.stato || CategoryStates.DA_DEFINIRE;
-          }
-        });
-        setCategoryStates(statesMap);
+        await fetchCategoryStates();
       } catch (error) {
         console.error('Errore nel caricamento degli stati:', error);
       }
@@ -368,7 +472,7 @@ const CategoryExecution = () => {
     if (isAdminOrSuperAdmin) {
       loadTableUsers();
     }
-  }, [competizioneId, isAdminOrSuperAdmin]);
+  }, [competizioneId, isAdminOrSuperAdmin, isTableUser, fetchCategoryStates]);
 
   if (loading) {
     return (
@@ -416,7 +520,63 @@ const CategoryExecution = () => {
           </Typography>
         )}
         {categories.length > 0 && (
-          <DataGrid rows={categories} columns={columns} disableColumnMenu={false} localeText={itIT.components.MuiDataGrid.defaultProps.localeText} />
+          <>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, height: '40px', overflow: 'hidden' }}>
+              <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                {selectedCategories.length === 0 ? `Totale categorie: ${categories.length}` : `Selezionati: ${selectedCategories.length}`}
+              </Typography>
+              {/* Azioni massive solo con almeno 2 categorie selezionate */}
+              {selectedCategories.length >= 2 && (
+                <>
+                  <Divider orientation="vertical" flexItem />
+                  <MuiButton variant="outlined" size="small" endIcon={<ArrowDropDown />} onClick={(e) => setBulkActionsAnchorEl(e.currentTarget)}>
+                    Azioni massive
+                  </MuiButton>
+                  <Menu anchorEl={bulkActionsAnchorEl} open={Boolean(bulkActionsAnchorEl)} onClose={() => setBulkActionsAnchorEl(null)}>
+                    <MenuItem onClick={() => runBulkAction(handlePrintSelected)}>
+                      <ListItemIcon>
+                        <Print fontSize="small" />
+                      </ListItemIcon>
+                      <ListItemText>Stampa quaderno di gara</ListItemText>
+                    </MenuItem>
+                    {isAdminOrSuperAdmin && (
+                      <MenuItem onClick={() => runBulkAction(() => handleOpenTableUserModal(selectedCategories))}>
+                        <ListItemIcon>
+                          <Person fontSize="small" />
+                        </ListItemIcon>
+                        <ListItemText>Seleziona utente tavolo</ListItemText>
+                      </MenuItem>
+                    )}
+                    {canManageJudgingPanels && (
+                      <MenuItem onClick={() => runBulkAction(() => handleOpenPanelModal(selectedCategories))}>
+                        <ListItemIcon>
+                          <Gavel fontSize="small" />
+                        </ListItemIcon>
+                        <ListItemText>Imposta commissione</ListItemText>
+                      </MenuItem>
+                    )}
+                  </Menu>
+                </>
+              )}
+            </Box>
+
+            {message && (
+              <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ mb: 2 }}>
+                {message.text}
+              </Alert>
+            )}
+
+            <DataGrid
+              rows={categories}
+              columns={columns}
+              checkboxSelection
+              rowSelectionModel={selectedIds}
+              onRowSelectionModelChange={(ids) => setSelectedIds([...ids])}
+              hideFooterSelectedRowCount
+              disableColumnMenu={false}
+              localeText={itIT.components.MuiDataGrid.defaultProps.localeText}
+            />
+          </>
         )}
       </Paper>
 
@@ -426,12 +586,23 @@ const CategoryExecution = () => {
         onClose={() => {
           handleClosePrintModal();
         }}
-        category={printCategory}
+        categories={printCategories}
       />
 
       {/* Pool arbitrale */}
       {canManageJudgingPanels && (
-        <JudgingPanelsModal open={showJudgingPanelsModal} onClose={() => setShowJudgingPanelsModal(false)} competitionId={competizioneId} />
+        <JudgingPanelsModal open={showJudgingPanelsModal} onClose={handleCloseJudgingPanelsModal} competitionId={competizioneId} />
+      )}
+
+      {/* Commissione di una o più categorie */}
+      {canManageJudgingPanels && (
+        <PanelAssignmentModal
+          open={showPanelModal}
+          onClose={() => setShowPanelModal(false)}
+          onConfirm={handleConfirmPanel}
+          categories={panelTargets}
+          panels={judgingPanels}
+        />
       )}
 
       {/* Table User Selector Modal */}
@@ -439,7 +610,7 @@ const CategoryExecution = () => {
         open={showTableUserModal}
         onClose={handleCloseTableUserModal}
         onConfirm={handleConfirmTableUser}
-        currentUserId={selectedCategory?.tableUserId}
+        currentUserId={currentTableUserId}
       />
 
       {/* Order Selector Modal */}

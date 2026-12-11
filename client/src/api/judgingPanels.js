@@ -21,3 +21,14 @@ export const saveJudgingPanels = async (competitionId, panels) => {
     throw error;
   }
 };
+
+// Imposta la commissione delle categorie. assignments: [{ categoryId, judgingPanelId | null }]
+export const assignCategoriesToPanels = async (competitionId, assignments) => {
+  try {
+    const response = await axios.put(`/judging-panels/competition/${competitionId}/categories`, { assignments });
+    return response.data;
+  } catch (error) {
+    console.error("Errore durante l'assegnazione delle commissioni:", error);
+    throw error;
+  }
+};
