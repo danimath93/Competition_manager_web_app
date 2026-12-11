@@ -102,22 +102,22 @@ const CategoryInProgress = () => {
   // Genera tabellone per combattimenti
   const generateTabelloneFromAtleti = (atletiList) => {
     const numAtleti = atletiList.length;
-    if (numAtleti < 2) return { rounds: [] };
+    if (numAtleti === 0) return { rounds: [] };
 
     // Calcola il numero di match necessari nel primo round
     // Formula: 2^(ceil(log2(numAtleti)) - 1)
     // Es: 5 atleti -> ceil(log2(5)) = 3, quindi 2^(3-1) = 4 match (8 posizioni, 3 BYE)
-    const numMatchesFirstRound = Math.pow(2, Math.ceil(Math.log2(numAtleti)) - 1);
+    // Con un solo atleta c'è un unico incontro, vinto per BYE
+    const numMatchesFirstRound = Math.max(1, Math.pow(2, Math.ceil(Math.log2(numAtleti)) - 1));
 
     // Crea i match del primo round
     const matchesRound0 = [];
+    const fullMatches = numAtleti - numMatchesFirstRound;
     let atletaIdx = 0;
 
     for (let i = 0; i < numMatchesFirstRound; i++) {
-      const p1 = atletaIdx < numAtleti ? atletiList[atletaIdx]?.id || null : null;
-      atletaIdx++;
-      const p2 = atletaIdx < numAtleti ? atletiList[atletaIdx]?.id || null : null;
-      atletaIdx++;
+      const p1 = atletiList[atletaIdx++]?.id ?? null;
+      const p2 = i < fullMatches ? (atletiList[atletaIdx++]?.id ?? null) : null;
 
       matchesRound0.push({
         id: `r0m${i}`,
@@ -159,12 +159,14 @@ const CategoryInProgress = () => {
   };
 
   // Handler per conferma definizione
-  const handleConfirmDefinition = async (loadedLetter) => {
+  // confirmedTabellone: tabellone confermato dalla definizione dei combattimenti, con i BYE già propagati
+  const handleConfirmDefinition = async (loadedLetter, confirmedTabellone) => {
+    const bracket = confirmedTabellone || tabellone;
     if (tipoCompetizioneId === CompetitionTipology.QUYEN.toString() && !loadedLetter) {
       alert('Devi prima estrarre o impostare una lettera');
       return;
     }
-    if (tipoCompetizioneId === CompetitionTipology.COMBATTIMENTO.toString() && (!tabellone || !tabellone.rounds || tabellone.rounds.length === 0)) {
+    if (tipoCompetizioneId === CompetitionTipology.COMBATTIMENTO.toString() && (!bracket || !bracket.rounds || bracket.rounds.length === 0)) {
       alert('Devi prima generare il tabellone');
       return;
     }
@@ -178,7 +180,8 @@ const CategoryInProgress = () => {
     }
 
     if (tipoCompetizioneId === CompetitionTipology.COMBATTIMENTO.toString()) {
-      updates.tabellone = tabellone;
+      updates.tabellone = bracket;
+      setTabellone(bracket);
     }
 
     await patchSvolgimentoCategoria(svolgimentoId, updates);

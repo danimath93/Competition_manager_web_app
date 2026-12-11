@@ -41,10 +41,10 @@ const FightingDefinition = ({ atleti, tabellone, stato, onTabelloneChange, onCon
 
   const initializeEmptyBracket = () => {
     const numAtleti = atleti?.length || 0;
-    if (numAtleti < 2) return;
+    if (numAtleti === 0) return;
 
-    // Determina quanti match nel primo round: 2^(ceil(log2(numAtleti)) - 1)
-    const numMatchesFirstRound = Math.pow(2, Math.ceil(Math.log2(numAtleti)) - 1);
+    // Determina quanti match nel primo round: 2^(ceil(log2(numAtleti)) - 1), almeno uno anche con un solo atleta
+    const numMatchesFirstRound = Math.max(1, Math.pow(2, Math.ceil(Math.log2(numAtleti)) - 1));
 
     // Crea primo round con match vuoti
     const firstRoundMatches = [];
@@ -70,9 +70,10 @@ const FightingDefinition = ({ atleti, tabellone, stato, onTabelloneChange, onCon
       });
     }
 
-    const newTabellone = {
-      rounds: [{ matches: firstRoundMatches }, { matches: secondRoundMatches }],
-    };
+    // Con un solo incontro il primo turno è già la finale
+    const rounds = [{ matches: firstRoundMatches }];
+    if (secondRoundMatches.length > 0 && numMatchesFirstRound > 1) rounds.push({ matches: secondRoundMatches });
+    const newTabellone = { rounds };
 
     onTabelloneChange(newTabellone);
   };
@@ -189,8 +190,8 @@ const FightingDefinition = ({ atleti, tabellone, stato, onTabelloneChange, onCon
         if (match.players[0] && !match.players[1]) {
           match.winner = match.players[0];
 
-          // Propaga al match successivo
-          nextRound.matches.forEach((nm) => {
+          // Propaga al match successivo (assente se il primo turno è la finale)
+          nextRound?.matches.forEach((nm) => {
             const pos = nm.from?.indexOf(match.id);
             if (pos !== -1 && pos !== undefined) {
               nm.players[pos] = match.winner;
@@ -200,7 +201,7 @@ const FightingDefinition = ({ atleti, tabellone, stato, onTabelloneChange, onCon
           match.winner = match.players[1];
 
           // Propaga al match successivo
-          nextRound.matches.forEach((nm) => {
+          nextRound?.matches.forEach((nm) => {
             const pos = nm.from?.indexOf(match.id);
             if (pos !== -1 && pos !== undefined) {
               nm.players[pos] = match.winner;
@@ -281,7 +282,7 @@ const FightingDefinition = ({ atleti, tabellone, stato, onTabelloneChange, onCon
                   // Propaga i BYE prima di confermare
                   const updatedTabellone = propagateByes(tabellone);
                   onTabelloneChange(updatedTabellone);
-                  setTimeout(() => onConfirmDefinition(), 100);
+                  onConfirmDefinition(null, updatedTabellone);
                 }}
                 fullWidth
                 sx={{ mt: 2 }}
