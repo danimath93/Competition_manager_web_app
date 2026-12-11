@@ -259,7 +259,8 @@ const CategoryExecution = () => {
         competizioneId +
         '&tipoCompetizioneId=' +
         cat?.tipoCategoria?.tipoCompetizione?.id;
-      navigate(`/category-execution/${cat.id}/category-in-progress?${pageParameters}`);
+      updateCategoryState(cat.id, res?.stato);
+      window.open(`/category-execution/${cat.id}/category-in-progress?${pageParameters}`, '_blank');
     };
 
     const handlePrintCategory = async (cat) => {
@@ -402,7 +403,7 @@ const CategoryExecution = () => {
     });
 
     return baseColumns;
-  }, [allCategorie, categoryStates, competizioneId, isAdminOrSuperAdmin, tableUsers, canManageJudgingPanels, judgingPanels, navigate]);
+  }, [allCategorie, categoryStates, competizioneId, isAdminOrSuperAdmin, tableUsers, canManageJudgingPanels, judgingPanels]);
 
   useEffect(() => {
     const loadCompetition = async () => {
@@ -588,9 +589,7 @@ const CategoryExecution = () => {
       />
 
       {/* Pool arbitrale */}
-      {canManageJudgingPanels && (
-        <JudgingPanelsModal open={showJudgingPanelsModal} onClose={handleCloseJudgingPanelsModal} competitionId={competizioneId} />
-      )}
+      {canManageJudgingPanels && <JudgingPanelsModal open={showJudgingPanelsModal} onClose={handleCloseJudgingPanelsModal} competitionId={competizioneId} />}
 
       {/* Commissione di una o più categorie */}
       {canManageJudgingPanels && (
