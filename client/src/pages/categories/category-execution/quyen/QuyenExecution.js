@@ -4,26 +4,14 @@ import { Paper, Typography, Box, TextField, Table, TableBody, TableCell, TableCo
 import { CategoryStates } from '../../../../constants/enums/CategoryEnums';
 import AuthComponent from '../../../../components/AuthComponent';
 import Button from '../../../../components/common/Button';
+import PanelJudges from '../../../../components/judging-panels/PanelJudges';
 import ConfirmActionModal from '../../../../components/common/ConfirmActionModal';
-
-const COMMISSIONE_LABELS = [
-  'Capo Commissione',
-  'Giudice 1',
-  'Giudice 2',
-  'Giudice 3',
-  'Giudice 4',
-  'Giudice 5',
-  'Giudice di Riserva',
-  '1° Addetto al Tavolo',
-  '2° Addetto al Tavolo',
-  '3° Addetto al Tavolo',
-];
 
 /**
  * Componente per l'esecuzione e visualizzazione risultati delle forme (Quyen/Armi)
  * Gestisce gli stati: IN_CORSO e CONCLUSA
  */
-const QuyenExecution = ({ atleti, letter, punteggi, commissione, stato, onPunteggioChange, onCommissioneChange, onStartCategory, onConcludeCategory }) => {
+const QuyenExecution = ({ atleti, letter, punteggi, judgingPanel, stato, onPunteggioChange, onStartCategory, onConcludeCategory }) => {
   const [localClassifica, setLocalClassifica] = useState([]);
   const [isEditMode, setIsEditMode] = useState(false);
   const [isConfirmingConcludeDialogOpen, setIsConfirmingConcludeDialogOpen] = useState(false);
@@ -465,31 +453,7 @@ const QuyenExecution = ({ atleti, letter, punteggi, commissione, stato, onPunteg
           </TableContainer>
         </Paper>
 
-        {/* Commissione */}
-        <Paper sx={{ p: 2, overflow: 'hidden', flex: 1, minHeight: 100, display: 'flex', flexDirection: 'column' }}>
-          <Typography variant="h6" gutterBottom>
-            Commissione
-          </Typography>
-          <Divider sx={{ mb: 2 }} />
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, overflowY: 'auto', flex: 1, minHeight: 0, pr: 1 }}>
-            {COMMISSIONE_LABELS.map((label, idx) => (
-              <Box key={label}>
-                <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
-                  {label}
-                </Typography>
-                <TextField
-                  value={commissione[idx] || ''}
-                  onChange={(e) => onCommissioneChange(idx, e.target.value)}
-                  size="small"
-                  fullWidth
-                  disabled={!canEdit}
-                  placeholder="Nome e Cognome"
-                />
-              </Box>
-            ))}
-          </Box>
-        </Paper>
+        <PanelJudges panel={judgingPanel} />
 
         <ConfirmActionModal
           open={isConfirmingConcludeDialogOpen}

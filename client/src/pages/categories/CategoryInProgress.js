@@ -6,7 +6,6 @@ import MuiButton from '@mui/material/Button';
 import { FaTags } from 'react-icons/fa';
 import { ArrowBack, Print, Delete } from '@mui/icons-material';
 import { getSvolgimentoCategoria, patchSvolgimentoCategoria } from '../../api/svolgimentoCategorie';
-import { loadAllJudges } from '../../api/judges';
 import { getCategoriesByCompetizione } from '../../api/categories';
 import CategoryNotebookPrint from './print/CategoryNotebookPrint';
 import PageHeader from '../../components/PageHeader';
@@ -37,14 +36,13 @@ const CategoryInProgress = () => {
   const [atleti, setAtleti] = useState([]);
   const [letter, setLetter] = useState('');
   const [punteggi, setPunteggi] = useState({});
-  const [commissione, setCommissione] = useState(Array(10).fill(''));
+  const [judgingPanel, setJudgingPanel] = useState(null);
   const [classifica, setClassifica] = useState([]);
   const [tabellone, setTabellone] = useState(null);
 
   // Altri stati
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [currentCategory, setCurrentCategory] = useState(null);
-  const [judges, setJudges] = useState([]);
 
   useEffect(() => {
     if (!svolgimentoId) {
@@ -53,7 +51,7 @@ const CategoryInProgress = () => {
       return;
     }
     loadSvolgimento();
-    loadJudgesAndCategory();
+    loadCategory();
   }, [svolgimentoId]);
 
   const loadSvolgimento = async () => {
@@ -64,7 +62,7 @@ const CategoryInProgress = () => {
       setLetter(svolg.letteraEstratta || '');
       setStato(svolg.stato || CategoryStates.IN_DEFINIZIONE);
       setPunteggi(svolg.punteggi || {});
-      setCommissione(svolg.commissione || Array(10).fill(''));
+      setJudgingPanel(svolg.judgingPanel || null);
       setClassifica(svolg.classifica || []);
       setTabellone(svolg.tabellone || null);
       setAtleti(svolg.atleti || []);
@@ -84,19 +82,16 @@ const CategoryInProgress = () => {
     }
   };
 
-  const loadJudgesAndCategory = async () => {
+  const loadCategory = async () => {
     try {
-      const categoriesPromise = getCategoriesByCompetizione(competizioneId, false);
-
-      const [judgesData, categoriesData] = await Promise.all([loadAllJudges(), categoriesPromise]);
-      setJudges(judgesData || []);
+      const categoriesData = await getCategoriesByCompetizione(competizioneId, false);
 
       const categoryMatch = categoriesData.find((cat) => cat.nome === decodeURIComponent(categoriaNome));
       if (categoryMatch) {
         setCurrentCategory(categoryMatch);
       }
     } catch (error) {
-      console.error('Errore nel caricamento di judges e categoria:', error);
+      console.error('Errore nel caricamento della categoria:', error);
     }
   };
 
@@ -204,7 +199,6 @@ const CategoryInProgress = () => {
           stato: CategoryStates.IN_DEFINIZIONE,
           letteraEstratta: '',
           punteggi: {},
-          commissione: Array(10).fill(''),
           classifica: [],
           tabellone: null,
         });
@@ -255,14 +249,6 @@ const CategoryInProgress = () => {
     } catch (e) {
       console.error('Errore salvataggio punteggi:', e);
     }
-  };
-
-  // Handler per cambio commissione (Quyen/Armi)
-  const handleCommissioneChange = async (idx, value) => {
-    const arr = [...commissione];
-    arr[idx] = value;
-    setCommissione(arr);
-    await patchSvolgimentoCategoria(svolgimentoId, { commissione: arr, stato: CategoryStates.IN_CORSO });
   };
 
   // Handler per aggiornamento svolgimento (Combattimenti)
@@ -370,11 +356,10 @@ const CategoryInProgress = () => {
           atleti={atleti}
           letter={letter}
           punteggi={punteggi}
-          commissione={commissione}
+          judgingPanel={judgingPanel}
           classifica={classifica}
           stato={stato}
           onPunteggioChange={handlePunteggioChange}
-          onCommissioneChange={handleCommissioneChange}
           onStartCategory={handleStartCategory}
           onConcludeCategory={handleConcludeQuyenCategory}
         />
@@ -395,11 +380,10 @@ const CategoryInProgress = () => {
           atleti={atleti}
           tabellone={tabellone}
           classifica={classifica}
-          commissione={commissione}
+          judgingPanel={judgingPanel}
           stato={stato}
           onTabelloneChange={handleTabelloneChange}
           onUpdateSvolgimento={handleUpdateSvolgimento}
-          onCommissioneChange={handleCommissioneChange}
           onStartCategory={handleStartCategory}
           onConcludeCategory={handleConcludeFightingCategory}
         />
@@ -410,7 +394,7 @@ const CategoryInProgress = () => {
       )}
 
       {/* Competition Notebook Print Modal */}
-      <CategoryNotebookPrint open={showPrintModal} onClose={() => setShowPrintModal(false)} category={currentCategory} tabellone={tabellone} judges={judges} />
+      <CategoryNotebookPrint open={showPrintModal} onClose={() => setShowPrintModal(false)} category={currentCategory} tabellone={tabellone} />
     </div>
   );
 };

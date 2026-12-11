@@ -1,24 +1,12 @@
 // FightingExecution.js
 import React, { useState, useEffect } from 'react';
-import { Paper, Typography, Box, Divider, Alert, TextField, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
+import { Paper, Typography, Box, Divider, Alert, Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from '@mui/material';
 import { CategoryStates } from '../../../../constants/enums/CategoryEnums';
 import MatchComponent from './MatchComponent';
+import PanelJudges from '../../../../components/judging-panels/PanelJudges';
 import ConfirmActionModal from '../../../../components/common/ConfirmActionModal';
 import Button from '../../../../components/common/Button';
 import AuthComponent from '../../../../components/AuthComponent';
-
-const COMMISSIONE_LABELS = [
-  'Capo Commissione',
-  'Giudice 1',
-  'Giudice 2',
-  'Giudice 3',
-  'Giudice 4',
-  'Giudice 5',
-  'Giudice di Riserva',
-  '1° Addetto al Tavolo',
-  '2° Addetto al Tavolo',
-  '3° Addetto al Tavolo',
-];
 
 /**
  * Componente per l'esecuzione dei combattimenti e visualizzazione risultati
@@ -28,11 +16,10 @@ const FightingExecution = ({
   atleti,
   tabellone,
   classifica,
-  commissione,
+  judgingPanel,
   stato,
   onTabelloneChange,
   onUpdateSvolgimento,
-  onCommissioneChange,
   onStartCategory,
   onConcludeCategory,
 }) => {
@@ -453,31 +440,7 @@ const FightingExecution = ({
           </TableContainer>
         </Paper>
 
-        {/* Commissione */}
-        <Paper sx={{ p: 2, overflow: 'hidden', flex: 1, minHeight: 100, display: 'flex', flexDirection: 'column' }}>
-          <Typography variant="h6" gutterBottom>
-            Commissione
-          </Typography>
-          <Divider sx={{ mb: 2 }} />
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, overflowY: 'auto', flex: 1, minHeight: 0, pr: 1 }}>
-            {COMMISSIONE_LABELS.map((label, idx) => (
-              <Box key={label}>
-                <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
-                  {label}
-                </Typography>
-                <TextField
-                  value={commissione?.[idx] || ''}
-                  onChange={(e) => onCommissioneChange(idx, e.target.value)}
-                  size="small"
-                  fullWidth
-                  disabled={!canEdit}
-                  placeholder="Nome e Cognome"
-                />
-              </Box>
-            ))}
-          </Box>
-        </Paper>
+        <PanelJudges panel={judgingPanel} />
       </div>
 
       <ConfirmActionModal

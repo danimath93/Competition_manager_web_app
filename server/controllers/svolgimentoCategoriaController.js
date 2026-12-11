@@ -1,4 +1,28 @@
-const { SvolgimentoCategoria, Categoria, Atleta, Club, ConfigTipoCategoria, Competizione, IscrizioneAtleta } = require('../models');
+const { SvolgimentoCategoria, Categoria, Atleta, Club, ConfigTipoCategoria, Competizione, IscrizioneAtleta, JudgingPanel, JudgeAssignment, Giudice } = require('../models');
+
+// Commissione assegnata alla categoria, con i suoi giudici (null se non assegnata)
+const findJudgingPanel = async (categoriaId) => {
+  const categoria = await Categoria.findByPk(categoriaId, {
+    attributes: ['id'],
+    include: [
+      {
+        model: JudgingPanel,
+        as: 'judgingPanel',
+        attributes: ['id', 'number'],
+        include: [
+          {
+            model: JudgeAssignment,
+            as: 'assignments',
+            attributes: ['id', 'judgeId', 'role'],
+            include: [{ model: Giudice, as: 'judge', attributes: ['id', 'nome', 'cognome'] }],
+          },
+        ],
+      },
+    ],
+    order: [[{ model: JudgingPanel, as: 'judgingPanel' }, { model: JudgeAssignment, as: 'assignments' }, 'id', 'ASC']],
+  });
+  return categoria?.judgingPanel || null;
+};
 
 exports.startSvolgimentoCategoria = async (req, res) => {
   try {
@@ -84,6 +108,7 @@ exports.getSvolgimentoCategoria = async (req, res) => {
         return atletaData;
       });
       svolg.dataValues.atleti = atleti;
+      svolg.dataValues.judgingPanel = await findJudgingPanel(svolg.categoriaId);
     }
     res.json(svolg);
   } catch (err) {
@@ -117,6 +142,7 @@ exports.getSvolgimentoByCategoriaId = async (req, res) => {
     });
     const atleti = iscrizioni.map((ia) => ia.atleta);
     svolg.dataValues.atleti = atleti;
+    svolg.dataValues.judgingPanel = await findJudgingPanel(svolg.categoriaId);
     res.json(svolg);
   } catch (err) {
     res.status(500).json({ error: 'Errore get svolgimento per categoriaId', details: err.message });

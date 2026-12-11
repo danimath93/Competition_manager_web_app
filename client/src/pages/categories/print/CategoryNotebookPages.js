@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Typography, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper, Divider } from '@mui/material';
 import { CompetitionTipology } from '../../../constants/enums/CompetitionEnums';
+import PanelJudges from '../../../components/judging-panels/PanelJudges';
 import CategoryNotebookPrintBracketView from './CategoryNotebookPrintBracketView';
 import CategoryNotebookPrintTableView from './CategoryNotebookPrintTableView';
 
@@ -44,8 +45,6 @@ const CategoryNotebookPages = ({ category, competition, svolgimento, tabellone, 
   const startLetter = svolgimento.letteraEstratta || 'N/A';
   const athletes = [...(svolgimento.atleti || [])].sort((a, b) => getUppercase(a.cognome).localeCompare(getUppercase(b.cognome)));
   const orderedAthletes = orderAthletesByKeyLetter(athletes, svolgimento.letteraEstratta);
-
-  // TODO: inserire la gestione della commisione caricando i dati necessari
 
   return (
     <>
@@ -200,126 +199,7 @@ const CategoryNotebookPages = ({ category, competition, svolgimento, tabellone, 
             </Box>
 
             {/* Commissione Giudicante */}
-            <Box>
-              <Typography variant="h6" sx={{ fontWeight: 'bold', mb: 1, fontSize: '0.95rem', textAlign: 'center' }}>
-                Commissione
-              </Typography>
-              <TableContainer component={Paper} variant="outlined">
-                <Table size="small">
-                  <TableHead>
-                    <TableRow sx={{ bgcolor: 'grey.200' }}>
-                      <TableCell
-                        sx={{
-                          fontWeight: 'bold',
-                          border: '1px solid black',
-                          width: '15%',
-                          fontSize: '0.7rem',
-                          p: 0.5,
-                        }}>
-                        Qualifica
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 'bold',
-                          border: '1px solid black',
-                          width: '45%',
-                          fontSize: '0.7rem',
-                          p: 0.5,
-                        }}>
-                        Cognome Nome
-                      </TableCell>
-                      <TableCell
-                        sx={{
-                          fontWeight: 'bold',
-                          border: '1px solid black',
-                          width: '40%',
-                          fontSize: '0.7rem',
-                          p: 0.5,
-                        }}>
-                        Firma
-                      </TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {/* Capo commissione */}
-                    <TableRow>
-                      <TableCell
-                        sx={{
-                          border: '1px solid black',
-                          fontWeight: 'bold',
-                          width: '10%',
-                          fontSize: '0.65rem',
-                          p: 0.3,
-                        }}>
-                        Capo Commissione
-                      </TableCell>
-                      <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}></TableCell>
-                      <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                    </TableRow>
-
-                    {/* Giudici principali */}
-                    {[1, 2, 3, 4, 5].map((num) => {
-                      const judge = null;
-                      return (
-                        <TableRow key={`main-${num}`}>
-                          <TableCell sx={{ border: '1px solid black', fontWeight: 'bold', fontSize: '0.65rem', p: 0.3 }}>Giudice {num}</TableCell>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                            {judge ? `${judge.cognome} ${judge.nome}` : ''}
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                        </TableRow>
-                      );
-                    })}
-
-                    {/* Giudici riserva */}
-                    {[1].map((num) => {
-                      const judge = null;
-                      return (
-                        <TableRow key={`reserve-${num}`}>
-                          <TableCell
-                            sx={{
-                              border: '1px solid black',
-                              fontWeight: 'bold',
-                              fontStyle: 'italic',
-                              fontSize: '0.65rem',
-                              p: 0.3,
-                            }}>
-                            Giudice R. {num}
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                            {judge ? `${judge.cognome} ${judge.nome}` : ''}
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                        </TableRow>
-                      );
-                    })}
-
-                    {/* Tavolo */}
-                    {[1, 2].map((num) => {
-                      const judge = null;
-                      return (
-                        <TableRow key={`table-${num}`}>
-                          <TableCell
-                            sx={{
-                              border: '1px solid black',
-                              fontWeight: 'bold',
-                              fontStyle: 'italic',
-                              fontSize: '0.65rem',
-                              p: 0.3,
-                            }}>
-                            Addetto T. {num}
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', fontSize: '0.65rem', p: 0.3 }}>
-                            {judge ? `${judge.cognome} ${judge.nome}` : ''}
-                          </TableCell>
-                          <TableCell sx={{ border: '1px solid black', height: 25, p: 0.3 }}>&nbsp;</TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            </Box>
+            <PanelJudges panel={svolgimento.judgingPanel} variant="print" />
           </Box>
         </Box>
       </Box>

@@ -259,9 +259,7 @@ const CategoryExecution = () => {
         competizioneId +
         '&tipoCompetizioneId=' +
         cat?.tipoCategoria?.tipoCompetizione?.id;
-      // Voglio aprire la pagina in una nuova scheda
-      updateCategoryState(cat.id, res?.stato);
-      window.open(`/category-execution/${cat.id}/category-in-progress?${pageParameters}`, '_blank');
+      navigate(`/category-execution/${cat.id}/category-in-progress?${pageParameters}`);
     };
 
     const handlePrintCategory = async (cat) => {
@@ -404,7 +402,7 @@ const CategoryExecution = () => {
     });
 
     return baseColumns;
-  }, [allCategorie, categoryStates, competizioneId, isAdminOrSuperAdmin, tableUsers, canManageJudgingPanels, judgingPanels]);
+  }, [allCategorie, categoryStates, competizioneId, isAdminOrSuperAdmin, tableUsers, canManageJudgingPanels, judgingPanels, navigate]);
 
   useEffect(() => {
     const loadCompetition = async () => {
